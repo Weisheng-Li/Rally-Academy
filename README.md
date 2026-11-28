@@ -13,7 +13,7 @@ coach on court, sets in the gym, and whatever he feels like in his free time.
 
 ![Free time in the lobby: front desk, pro shop, the plan on the whiteboard](docs/screenshots/lobby.gif)
 
-![Dragging a program onto today's plan](docs/screenshots/plan.png)
+![Planning the day at the lobby whiteboard](docs/screenshots/plan.png)
 
 ![A drill on court](docs/screenshots/training-court.gif)
 

@@ -84,6 +84,7 @@ return {
       mat = { x = -1.7, y = 4.3 }, cooler = { x = -3.6, y = -1.2 }, water = { x = -3.0, y = -0.9 },
       mirror = { x1 = 1.0, x2 = 3.6 }, selfie = { x = 2.3, y = -0.9 }, speaker = { x = -3.2 },
       idle = { x = 0.3, y = 2.4 }, entry = { x = -5.6, y = 3.2 }, coach = { x = -1.3, y = 1.5 },
+      lunge = { x = -0.9, y = 3.0 }, plyo = { x = 1.4, y = 2.2 },            -- walking lunges, jump squats (open floor)
     },
     -- the lobby (between the court and the gym): front desk, pro shop, WC, the plan whiteboard.
     -- entry = the street door (he walks in from below the screen).
@@ -215,8 +216,8 @@ return {
 
   -- Career hub (src/scenes/hub.lua): the training view plus the career panels.
   hub = {
-    accent = { 0.95, 0.78, 0.15 },                               -- drag targets, Enter, hover
-    plan = { x = 4, y = 4, w = 140, rowH = 13, slotH = 16, snap = 0.5 },   -- today's plan, top left; snap: share of the dragged chip that must cover a slot
+    accent = { 0.95, 0.78, 0.15 },                               -- picked slot, Enter, hover
+    plan = { x = 4, y = 4, w = 140, rowH = 13, slotH = 16 },     -- today's plan, top left
     stats = { x = 504, y = 4, w = 132, rowH = 11 },              -- stat levels + rep bars, top right
     top = { y = 4, w = 220 },                                    -- league, day, clock, activity
     deskCard = { w = 150, h = 46 },                              -- pops up over the lobby's front desk on hover

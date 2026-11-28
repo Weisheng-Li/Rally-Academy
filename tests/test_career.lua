@@ -5,7 +5,7 @@ local Tournament = require("src.core.tournament")
 local Training = require("src.core.training")
 local Athletes = require("src.data.athletes")
 local CD = require("src.data.career")
-local PLAN = { "net_lift", "gym_legs", "clear_smash", "drives" }
+local PLAN = { "net_lift", "gym_legs", "footwork", "drives" }
 
 local function lcg(seed)
   local x = seed
@@ -162,7 +162,7 @@ return {
     end
     t:ok(reps == 0, "no drills without a plan")
     t:ok(rooms.lobby and (rooms.court or rooms.gym), "wanders out of the lobby")
-    t:ok(Career.setSlot(c, 4, "drives"), "plan a slot")
+    t:ok(Career.setSlot(c, 4, "footwork"), "plan a slot")
     local warm = c.schedule[1]
     t:ok(warm.kind == "warmup" and warm.loc == "court", "warm-up comes back once something is planned")
   end,
@@ -177,5 +177,78 @@ return {
     local Layout = require("src.config.layout")
     t:ok(Avatar.color({ name = "Alex", you = true }) == Layout.colors.near, "you")
     t:ok(Avatar.color({ name = "Okafor" }) == Avatar.color({ name = "Okafor" }), "same name, same colour")
+  end,
+
+  ["programs unlock in tiers: footwork first, then the multi-shuttle drills"] = function(t)
+    local c = Career.new({ rng = lcg(31) })
+    for _, p in ipairs(CD.programs) do
+      t:ok(Career.unlocked(c, p.id) == (p.needs == nil), p.id .. " open from day one only without needs")
+      for req in pairs(p.needs or {}) do t:ok(Career.program(req) ~= nil, p.id .. " needs a real program") end
+    end
+    t:ok(not Career.setSlot(c, 1, "net_lift"), "a locked program can't be planned")
+    local m = Career.missing(c, "net_lift")
+    t:ok(#m == 1 and m[1].id == "footwork" and m[1].have == 0 and m[1].need == 2, "net & lift waits for 2 footwork sessions")
+    -- two days of footwork in every slot count as sessions and open the next tier
+    for i = 1, 4 do t:ok(Career.setSlot(c, i, "footwork"), "footwork in slot " .. i) end
+    local day = c.sim.day
+    while c.sim.day < day + 1 do Training.update(c.sim, 0.1); c.sim.events = {} end
+    t:ok(Career.sessions(c, "footwork") >= 2, "a day of footwork is a few sessions (" .. Career.sessions(c, "footwork") .. ")")
+    t:ok(Career.unlocked(c, "net_lift") and Career.unlocked(c, "rear_court"), "next tier open")
+    t:ok(not Career.unlocked(c, "multifeed"), "the top tier is still closed")
+    Career.unlockAll(c)
+    for _, p in ipairs(CD.programs) do t:ok(Career.unlocked(c, p.id), p.id .. " open after unlockAll") end
+  end,
+
+  ["shadow footwork: he runs to the corners and back, training his movement, no shuttle"] = function(t)
+    local c = Career.new({ rng = lcg(32), plan = { "footwork", "footwork", false, false } })
+    Training.jumpTo(c.sim, Training.minutes("08:25"))
+    local speed0 = c.sim.skills.speed.level + c.sim.skills.speed.progress / 100
+    local reps, corners = 0, {}
+    for _ = 1, math.floor(400 / 0.05) do
+      Training.update(c.sim, 0.05)
+      local a = c.sim.activity
+      if a.kind == "drill" and a.cur then
+        t:ok(a.cur.footwork and not a.cur.feed and c.sim.location == "court", "on court, no shuttle")
+        corners[string.format("%.1f,%.1f", a.cur.contact.x, a.cur.contact.y)] = true
+      end
+      for _, e in ipairs(c.sim.events) do if e.type == "rep" and e.skill == "speed" then reps = reps + 1 end end
+      c.sim.events = {}
+    end
+    local n = 0
+    for _ in pairs(corners) do n = n + 1 end
+    t:ok(reps > 20, "plenty of corners (" .. reps .. ")")
+    t:ok(n == 6, "all six corners visited (" .. n .. ")")
+    t:ok(c.sim.skills.speed.level + c.sim.skills.speed.progress / 100 > speed0, "footwork trained")
+  end,
+
+  ["clicking cards fills the first empty open slot, in order"] = function(t)
+    local c = Career.new({ rng = lcg(33) })
+    for i = 1, 4 do
+      local slot = Career.nextEmptySlot(c)
+      t:ok(slot == i, "next empty is " .. i)
+      Career.setSlot(c, slot, "footwork")
+    end
+    t:ok(Career.nextEmptySlot(c) == nil, "full")
+    Career.setSlot(c, 2, false)
+    t:ok(Career.nextEmptySlot(c) == 2, "emptied slot is next")
+    Training.jumpTo(c.sim, Training.minutes("10:30"))
+    t:ok(Career.nextEmptySlot(c) == nil, "a started slot is never next")
+  end,
+
+  ["a checkpoint puts the whole day back, and stays reusable"] = function(t)
+    local c = Career.new({ rng = lcg(34), plan = { "footwork", "gym_cardio", false, false } })
+    local snap = Career.snapshot(c)
+    local sim0 = c.sim
+    for _ = 1, math.floor(1200 / 0.1) do Training.update(c.sim, 0.1); c.sim.events = {} end
+    t:ok(c.sim.day == 2 and c.sim.totalReps > 0, "a day went by")
+    Career.setSlot(c, 3, "gym_arms")
+    Career.restore(c, snap)
+    t:ok(c.sim ~= sim0 and c.sim.day == 1 and c.sim.totalReps == 0, "back to the morning")
+    t:ok(c.plan[3] == false and c.slots[3] == c.sim.schedule[c.slots[3].i], "plan back, slots still the sim's blocks")
+    t:ok(c.sim.skills.speed.level == 1 and c.sim.skills.speed.progress == 0, "stats back")
+    Training.update(c.sim, 30)
+    Career.restore(c, snap)
+    t:ok(c.sim.clock == snap.clock, "the same snapshot restores twice")
+    t:ok(Career.stats(c).reach == c.sim.skills.legs.level, "stats hook still reads this career")
   end,
 }

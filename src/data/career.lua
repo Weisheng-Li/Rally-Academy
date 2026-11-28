@@ -22,25 +22,41 @@ C.categories = {
   { id = "gym",      label = "Gym" },
 }
 
--- Programs. kind/loc/focus as in src/data/training.lua schedule blocks (drill focus: shots in
--- T.shots; gym focus: exercises in T.exercises; free: he picks lunch-style habits).
--- trains: what the drawer card lists (stats). short: the card's name where the drawer tab already
--- says it (label is what the plan shows).
+-- Programs, in tiers the way academies build them up: footwork without a shuttle before
+-- multi-shuttle feeding, single strokes before mixed and random feeds, cardio and bodyweight
+-- work before intervals, barbells and jumps. needs = { programId = sessions }: a program
+-- unlocks once he has done that many sessions of each (a session = T.sessionSets sets in one
+-- block of it, src/data/training.lua). No needs = open from day one.
+-- kind/loc/focus as in src/data/training.lua schedule blocks (drill focus: shots in T.shots,
+-- or "footwork" = shadow footwork; gym focus: exercises in T.exercises).
+-- trains: what the drawer card lists (stats). short: the card's name where the drawer tab
+-- already says it (label is what the plan shows).
 C.programs = {
+  { id = "footwork",    cat = "court", kind = "drill", loc = "court", label = "Shadow footwork", short = "Footwork",
+    focus = { "footwork" }, trains = "footwork, legs" },
   { id = "net_lift",    cat = "court", kind = "drill", loc = "court", label = "Net & lift",
-    focus = { "net", "lift" }, trains = "net, lift" },
-  { id = "clear_smash", cat = "court", kind = "drill", loc = "court", label = "Clear & smash",
-    focus = { "clear", "smash", "drop" }, trains = "clear, smash, drop" },
+    focus = { "net", "lift" }, trains = "net, lift", needs = { footwork = 2 } },
+  { id = "rear_court",  cat = "court", kind = "drill", loc = "court", label = "Clear & drop",
+    focus = { "clear", "drop" }, trains = "clear, drop", needs = { footwork = 2 } },
   { id = "drives",      cat = "court", kind = "drill", loc = "court", label = "Drives",
-    focus = { "drive", "net" }, trains = "drive, net" },
-  { id = "rear_court",  cat = "court", kind = "drill", loc = "court", label = "Rear court",
-    focus = { "clear", "drop" }, trains = "clear, drop" },
-  { id = "gym_legs",    cat = "gym", kind = "gym", loc = "gym", label = "Gym: legs", short = "Legs",
-    focus = { "squat", "skip" }, trains = "legs, power, speed" },
+    focus = { "drive", "net" }, trains = "drive, net", needs = { net_lift = 2 } },
+  { id = "smash",       cat = "court", kind = "drill", loc = "court", label = "Smash & clear",
+    focus = { "smash", "clear" }, trains = "smash, clear", needs = { rear_court = 2 } },
+  { id = "multifeed",   cat = "court", kind = "drill", loc = "court", label = "Random multi-feed", short = "Multi-feed",
+    focus = { "net", "lift", "drive", "clear", "drop", "smash" }, trains = "every shot",
+    needs = { drives = 2, smash = 2 } },
   { id = "gym_cardio",  cat = "gym", kind = "gym", loc = "gym", label = "Gym: cardio", short = "Cardio",
-    focus = { "treadmill", "skip" }, trains = "stamina, speed" },
-  { id = "gym_arms",    cat = "gym", kind = "gym", loc = "gym", label = "Gym: arms", short = "Arms",
+    focus = { "treadmill", "skip" }, trains = "stamina, footwork" },
+  { id = "gym_body",    cat = "gym", kind = "gym", loc = "gym", label = "Gym: bodyweight", short = "Bodyweight",
+    focus = { "lunge", "skip" }, trains = "legs, footwork" },
+  { id = "gym_arms",    cat = "gym", kind = "gym", loc = "gym", label = "Gym: shoulders", short = "Shoulders",
     focus = { "press" }, trains = "power" },
+  { id = "gym_intervals", cat = "gym", kind = "gym", loc = "gym", label = "Gym: intervals", short = "Intervals",
+    focus = { "sprint", "skip" }, trains = "stamina, footwork", needs = { gym_cardio = 2 } },
+  { id = "gym_legs",    cat = "gym", kind = "gym", loc = "gym", label = "Gym: barbell legs", short = "Barbell legs",
+    focus = { "squat", "lunge" }, trains = "legs, power", needs = { gym_body = 2 } },
+  { id = "gym_plyo",    cat = "gym", kind = "gym", loc = "gym", label = "Gym: plyometrics", short = "Plyometrics",
+    focus = { "jumpsquat", "skip" }, trains = "power, legs", needs = { gym_legs = 2 } },
 }
 
 -- A new career's plan (program ids per slot; false = empty): nothing planned, he spends the

@@ -98,7 +98,9 @@ function View:anchor(s)
   if a.kind == "exercise" then
     if a.name == "squat" then return { x = GS.rack.x, y = GS.rack.y + 0.35 }, SIDE_R end
     if a.name == "skip" then return GS.skip, SIDE_R end
-    if a.name == "treadmill" then return GS.treadmill, SIDE_R end
+    if a.name == "treadmill" or a.name == "sprint" then return GS.treadmill, SIDE_R end
+    if a.name == "lunge" then return GS.lunge, SIDE_R end
+    if a.name == "jumpsquat" then return GS.plyo, FACE_NET end
     if a.name == "press" then return GS.press, SIDE_R end
     if a.name == "jog" then return { x = CS.jog.x1, y = CS.jog.y2 }, SIDE_R end
   end
@@ -147,7 +149,9 @@ function View:drillRep(a, cur, ts)
   local hit = Body.hittingSpot(spot, 1)
   local out = { hit = hit }
   -- shuttle
-  if ts < c then
+  if cur.footwork then
+    -- shadow footwork: no shuttle
+  elseif ts < c then
     out.shuttle = onPath(cur.feed, cur.dt, ts)
   else
     local p, done = onPath(cur.ret, cur.dt, ts - c)
@@ -197,14 +201,14 @@ function View:drillRep(a, cur, ts)
       if w > 0.5 then st.runKnees = false end
     end
     st.h = cur.h
-    if a.name == "smash" and u > 0.75 then lift = 0.3 * math.sin(math.pi * (u - 0.75) / 0.5) end
+    if (a.name == "smash" or (cur.footwork and overhead)) and u > 0.75 then lift = 0.3 * math.sin(math.pi * (u - 0.75) / 0.5) end
   elseif ts < c + hold then
     st, lift = standing(copy(hit), dir), 0
     if not overhead and len >= Anim.lunge.minMove then
       st.front, st.back, st.hipH, st.lean = lungeAt(1, hit)
     end
     st.h = cur.h
-    if a.name == "smash" then lift = 0.3 * math.sin(math.pi * (0.25 + (ts - c) / hold * 0.25 + 0.5)) end
+    if a.name == "smash" or (cur.footwork and overhead) then lift = 0.3 * math.sin(math.pi * (0.25 + (ts - c) / hold * 0.25 + 0.5)) end
     if overhead then st.racketAngle = math.rad(mix(80, a.name == "smash" and -30 or 20, (ts - c) / hold)) end
   else
     local back = math.max(c + hold + 0.5, R - 0.15)
@@ -487,10 +491,27 @@ function View:playerPose(s)
       P.lift = 0.09 * math.max(0, math.sin(math.pi * ph * 1.0))
       P.rope = ph
       st.front, st.back = 0.03, -0.03
-    elseif n == "treadmill" then
-      local front, back, hip, lift, fl, bl, knees = Animator.gaitPose("run", ts * 2.8)
+    elseif n == "treadmill" or n == "sprint" then
+      -- sprints: a quicker cadence on the same belt
+      local front, back, hip, lift, fl, bl, knees = Animator.gaitPose("run", ts * (n == "sprint" and 4.2 or 2.8))
       st.front, st.back, st.hipH, st.frontLift, st.backLift, st.runKnees = front, back, hip, fl, bl, knees
       P.lift = lift + 0.18                          -- standing on the deck
+    elseif n == "lunge" then
+      -- one lunge per rep, leading with the other leg each time (he turns round in place)
+      local depth = math.sin(math.pi * u) ^ 2
+      local i = a.cur and a.cur.i or 1
+      st.dir = i % 2 == 0 and SIDE_L or SIDE_R
+      st.hipH = mix(STAND, 0.52, depth)
+      st.front, st.back = mix(0.05, 0.42, depth), mix(-0.05, -0.38, depth)
+      st.lean = 0.05 * depth
+    elseif n == "jumpsquat" then
+      -- sink into a squat, explode up, land soft
+      st.dir = FACE_NET
+      local down = u < 0.45 and smooth(u / 0.45) or (u > 0.85 and smooth(1 - (u - 0.85) / 0.15) * 0.4 or 0)
+      st.hipH = mix(STAND, 0.5, down)
+      st.front, st.back, st.runKnees = 0.14, -0.14, true
+      st.lean = 0.3 * down
+      if u >= 0.45 and u <= 0.85 then P.lift = 0.32 * math.sin(math.pi * (u - 0.45) / 0.4) end
     elseif n == "press" then
       local up = math.sin(math.pi * u) ^ 2
       local ang = math.rad(mix(35, 88, up))
@@ -1059,10 +1080,10 @@ function View:drawGymRoom(s, items)
   items[#items + 1] = { y = Tm.y - 0.3, draw = function()
     box(cam, Tm.x, Tm.y, 0.95, 0.38, 0.18, TC.dark, shade(TC.metal, 0.5))
     local a = s.activity
-    local run = a.name == "treadmill" and self.arrived
+    local run = (a.name == "treadmill" or a.name == "sprint") and self.arrived
     love.graphics.setColor(1, 1, 1, 0.18)
     for i = 0, 5 do
-      local u = (i / 6 + (run and -self.time * 0.9 or 0)) % 1
+      local u = (i / 6 + (run and -self.time * (a.name == "sprint" and 1.4 or 0.9) or 0)) % 1
       local x1, y1 = proj(cam, Tm.x - 0.9 + u * 1.8, Tm.y - 0.3, 0.18)
       local x2, y2 = proj(cam, Tm.x - 0.9 + u * 1.8, Tm.y + 0.3, 0.18)
       love.graphics.line(x1, y1, x2, y2)
@@ -1199,7 +1220,7 @@ function View:draw(s, room)
       end
       local a = s.activity
       local angle = math.rad(-40)
-      if a.kind == "drill" and a.cur and not F.walking then
+      if a.kind == "drill" and a.cur and not a.cur.footwork and not F.walking then
         -- underarm feed: the shuttle leaves the strings at ts = 0
         local ts = a.t - a.cur.t0
         if ts < 0.08 then angle = math.rad(mix(-70, 35, smooth(ts / 0.08)))

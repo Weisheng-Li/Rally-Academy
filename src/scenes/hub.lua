@@ -3,17 +3,22 @@
 -- screen edges show the next room, and the view follows him when he walks through a door
 -- while you are watching him. He runs on the training sim from the career; empty plan slots
 -- are free time (he wanders and does his own thing).
---   Lobby             the whiteboard opens the program drawer (plan the day: drag a program
---                     onto a slot that hasn't started, a slot onto another to swap, off the
---                     plan to empty it); the front desk enters this league's tournament.
+--   Lobby             the whiteboard opens the program drawer (plan the day by clicking: a
+--                     program card goes into the picked slot, or the first empty one, so four
+--                     clicks fill the day; click a slot to pick it, then a card replaces it or
+--                     another slot swaps with it; right-click a slot to empty it); the front
+--                     desk enters this league's tournament.
 --   Plan (top left)   today's frame with 4 slots; outside the lobby a click takes you to the
 --                     whiteboard.
 --   Stats (top right) progress on the stats the running block trains (none in free time);
 --                     the whole picture is on the athlete card.
 --   Athlete / Menu    the full-screen athlete page (src/view/athlete_view.lua) / back to the title.
--- Click the world to coach him (he speeds up). Time runs at one fixed pace for everyone (no speed
--- keys or pause: faster time would just be a shortcut); --speed N is a dev-only flag.
--- Keys: Esc closes an overlay, left / right arrows look into the next room.
+-- Click the world to coach him (he speeds up). Time runs at one fixed pace for players.
+-- Keys: Esc closes an overlay, A / D look into the next room.
+-- Debug keys (for tuning the level-up pace; nothing on screen): space pauses, right arrow
+-- fast-forwards to the next morning (the day still trains him), left arrow rewinds to the
+-- start of this day, or of the day before when pressed right after a morning (a checkpoint
+-- is taken every morning: Career.snapshot / Career.restore); U unlocks every program.
 local Layout = require("src.config.layout")
 local Progress = require("src.data.progress")
 local Camera = require("src.view.camera")
@@ -34,7 +39,9 @@ local C, TC = Layout.colors, Layout.training.colors
 local TD = Training.data
 local CD = Career.data
 local WORKING = 1.05
-local DRAG_START = 3          -- px the mouse must move before a press becomes a drag
+local FF_SPEED = 300          -- debug fast-forward: sim seconds per real second (a day in ~3.5 s)
+local REWIND_GRACE = 20       -- debug rewind: this close (sim s) to a morning goes a day further back
+local KEEP_DAYS = 14          -- debug rewind: mornings kept
 local CAT_COLOR = { court = { 0.16, 0.55, 0.43 }, gym = { 0.88, 0.58, 0.22 } }
 
 local Hub = {}
@@ -65,10 +72,10 @@ function Hub.new(app, params)
   if params.open == "drawer" or params.open == "athlete" then self.overlay = params.open end
   local track = params.open and params.open:match("^athlete:(%a+)$")   -- dev: a stat's level track
   if track then self.overlay = "athlete"; self.athleteView.pick = track end
-  if params.open == "drag" then   -- dev: a card mid-drag over slot 3
-    self.overlay = "drawer"
-    self.drag = { kind = "program", id = "clear_smash", moved = true }
-  end
+  local pickSlot = params.open and params.open:match("^drawer:(%d)$")   -- dev: drawer with slot N picked
+  if pickSlot then self.overlay = "drawer"; self.sel = tonumber(pickSlot) end
+  if app.dev.unlock then Career.unlockAll(self.career) end
+  self:_checkpoint()
   if self.overlay == "drawer" then self.room = "lobby"; self.follow = self.sim.location == "lobby" end
   local wins = params.open and params.open:match("^bracket:(%d+)$")   -- dev: bracket:N = you won N already
   if params.open == "desk" or params.open == "bracket" or wins then app:switch("tournament", { wins = tonumber(wins) }) end
@@ -89,37 +96,6 @@ function Hub:_planRows()
   end
   self.planH = y - P.y + 3
   return rows
-end
-
--- The dragged chip (a program held near its left end), with the mouse at x, y.
-function Hub:_chipRect(x, y)
-  local P = HB.plan
-  return { x = x - 8, y = y - math.floor((P.slotH - 2) / 2), w = P.w - 6, h = P.slotH - 2 }
-end
-
-local function overlap(a, b)
-  local ox = math.min(a.x + a.w, b.x + b.w) - math.max(a.x, b.x)
-  local oy = math.min(a.y + a.h, b.y + b.h) - math.max(a.y, b.y)
-  return (ox > 0 and oy > 0) and ox * oy or 0
-end
-
--- The slot a drop would land in: the one the chip covers most, and only once it covers at
--- least HB.plan.snap of the chip (a corner brushing a slot doesn't grab it).
-function Hub:_dropSlot(x, y)
-  local chip = self:_chipRect(x, y)
-  local best, bestA = nil, 0
-  for _, r in ipairs(self:_planRows()) do
-    if r.slot then
-      local a = overlap(chip, r)
-      if a > bestA then best, bestA = r.slot, a end
-    end
-  end
-  if best and bestA >= HB.plan.snap * chip.w * chip.h then return best end
-end
-
--- Is the chip clear of the plan panel (dropping it there empties a dragged slot)?
-function Hub:_chipOffPlan(x, y)
-  return overlap(self:_chipRect(x, y), { x = HB.plan.x, y = HB.plan.y, w = HB.plan.w, h = self.planH or 0 }) == 0
 end
 
 function Hub:_slotAt(x, y)
@@ -199,7 +175,7 @@ function Hub:_updateCursor()
   local mx, my = self.mx, self.my
   local hot = self.hover ~= nil
   if self.overlay == "athlete" then hot = self.athleteView:hot(mx, my) end
-  if not self.overlay and not self.drag then
+  if not self.overlay then
     for _, d in ipairs(self:_doors()) do hot = hot or inside(d, mx, my) end
     local B = self:_buttons()
     hot = hot or inside(B.athlete, mx, my) or inside(B.menu, mx, my)
@@ -213,11 +189,6 @@ end
 function Hub:update(dt)
   local mx, my = self.app.mouse.x, self.app.mouse.y
   self.mx, self.my = mx, my
-  if self.press and not self.drag then
-    if math.abs(mx - self.press.x) + math.abs(my - self.press.y) >= DRAG_START and self.press.dragKind then
-      self.drag = { kind = self.press.dragKind, id = self.press.id, from = self.press.slot, moved = true }
-    end
-  end
   if self.toast then self.toast.t = self.toast.t - dt; if self.toast.t <= 0 then self.toast = nil end end
   self.fade = math.max(0, self.fade - dt)
   self.hover = self:_lobbyHover()
@@ -229,9 +200,11 @@ function Hub:update(dt)
     self.coachT = (self.coachT or 0) + dt
     if self.coachT >= every then self.coachT = 0; Training.coach(self.sim) end
   end
+  if self.sel and Career.slotLocked(self.career, self.sel) then self.sel = nil end
+  if self.slotFlash then self.slotFlash.t = self.slotFlash.t - dt; if self.slotFlash.t <= 0 then self.slotFlash = nil end end
   local sim = self.sim
-  local step = dt * self.speed
-  local n = math.max(1, math.ceil(step / 0.05))
+  local step = self.paused and 0 or dt * (self.ff and FF_SPEED or self.speed)
+  local n = math.ceil(step / 0.05 - 1e-9)
   for _ = 1, n do
     Training.update(sim, step / n)
     self.view:update(sim, step / n * sim.pace)
@@ -239,6 +212,11 @@ function Hub:update(dt)
       if e.type == "rep" or e.type == "levelup" then self.flash[e.skill] = e.type == "levelup" and 2.0 or 0.6 end
     end
     sim.events = {}
+    if sim.day ~= self.day then
+      -- a new morning: keep a checkpoint; a fast-forward stops here
+      self:_checkpoint()
+      if self.ff then self.ff = false; self.view.popups = {}; break end
+    end
   end
   -- the view goes along with him through doors; he walking into the room you watch picks him up
   if self.follow and sim.location ~= self.room then self:_goRoom(sim.location); self.follow = true
@@ -255,18 +233,55 @@ end
 function Hub:_say(text) self.toast = { text = text, t = 2.2 } end
 
 ---------------------------------------------------------------------------- input
+-- A program card was clicked: it goes into the picked slot, else the first empty open one.
+function Hub:_place(id)
+  local c = self.career
+  if not Career.unlocked(c, id) then return end      -- the card shows what it waits for
+  local slot = self.sel or Career.nextEmptySlot(c)
+  if not slot then self:_say("Pick a slot to change"); return end
+  if Career.setSlot(c, slot, id) then
+    self.sel = nil
+    self.slotFlash = { slots = { slot }, t = 0.35 }
+  else
+    self:_say("That slot has already started")
+  end
+end
+
+-- A slot was clicked: pick it; with another one picked, swap the two; the picked one again: unpick.
+function Hub:_clickSlot(slot)
+  local c = self.career
+  if Career.slotLocked(c, slot) then self:_say("That slot has already started"); return end
+  if self.sel == slot then self.sel = nil
+  elseif self.sel then
+    Career.swapSlots(c, self.sel, slot)
+    self.slotFlash = { slots = { slot, self.sel }, t = 0.35 }
+    self.sel = nil
+  else
+    self.sel = slot
+  end
+end
+
 function Hub:mousepressed(x, y, button)
-  if button ~= 1 then return end
   if self.overlay == "athlete" then
-    if self.athleteView:click(x, y) == "close" then self.overlay = nil end
+    if button == 1 and self.athleteView:click(x, y) == "close" then self.overlay = nil end
     return
   end
+  local slot = self:_slotAt(x, y)
+  if button == 2 then
+    -- right-click a slot: empty it
+    if slot and self.overlay == "drawer" and self.career.plan[slot] and not Career.slotLocked(self.career, slot) then
+      Career.setSlot(self.career, slot, false)
+      if self.sel == slot then self.sel = nil end
+    end
+    return
+  end
+  if button ~= 1 then return end
   local B = self:_buttons()
   if self.overlay == "drawer" then
-    if inside(self:_closeRect(), x, y) then self.overlay = nil; return end
+    if inside(self:_closeRect(), x, y) then self.overlay, self.sel = nil, nil; return end
     for i, tab in ipairs(self:_tabs()) do if inside(tab, x, y) then self.tab = i; return end end
     for _, card in ipairs(self:_cards()) do
-      if inside(card, x, y) then self.press = { x = x, y = y, dragKind = "program", id = card.program.id }; return end
+      if inside(card, x, y) then self:_place(card.program.id); return end
     end
   end
   if not self.overlay then
@@ -275,57 +290,55 @@ function Hub:mousepressed(x, y, button)
     end
     if inside(self:_topRect(), x, y) and not self:_here() then self:_goRoom(self.sim.location); return end
   end
-  local slot = self:_slotAt(x, y)
-  if slot and self.room ~= "lobby" then
-    -- the plan is set at the lobby whiteboard: take the view there
-    self:_goRoom("lobby")
-    self.overlay = "drawer"
-    return
-  end
   if slot then
-    local filled = self.career.plan[slot]
-    self.press = { x = x, y = y, slot = slot, dragKind = filled and not Career.slotLocked(self.career, slot) and "slot" or nil,
-                   id = filled }
+    -- the plan is set at the lobby whiteboard: take the view there
+    if self.room ~= "lobby" then self:_goRoom("lobby") end
+    self.overlay = "drawer"
+    self:_clickSlot(slot)
     return
   end
   if self.overlay == "drawer" and inside(self:_drawerRect(), x, y) then return end
   if inside(B.athlete, x, y) then self.overlay = "athlete"; return end
   if inside(B.menu, x, y) then self.app:switch("title"); return end
   if inside({ x = HB.plan.x, y = HB.plan.y, w = HB.plan.w, h = self.planH or 0 }, x, y) then return end
-  if self.overlay == "drawer" then self.overlay = nil; return end
+  if self.overlay == "drawer" then self.overlay, self.sel = nil, nil; return end
   if self.hover == "desk" then self:_enter(); return end
   if self.hover == "board" then self.overlay = "drawer"; return end
   -- coaching: only where he is, and not in the lobby (nothing to push him at there)
   if self:_here() and self.room ~= "lobby" then Training.coach(self.sim) end
 end
 
-function Hub:mousereleased(x, y, button)
-  if button ~= 1 then return end
-  local press, drag = self.press, self.drag
-  self.press, self.drag = nil, nil
-  local c = self.career
-  if drag then
-    local target = self:_dropSlot(x, y)
-    if drag.kind == "program" then
-      if target then
-        if Career.setSlot(c, target, drag.id) then self:_say(Career.program(drag.id).label .. " in slot " .. target)
-        else self:_say("That slot has already started") end
-      end
-    elseif drag.kind == "slot" then
-      if target and target ~= drag.from then
-        if not Career.swapSlots(c, drag.from, target) then self:_say("That slot has already started") end
-      elseif not target and self:_chipOffPlan(x, y) then
-        Career.setSlot(c, drag.from, false)
-        self:_say("Slot " .. drag.from .. " is free time now")
-      end
-    end
-    return
-  end
-  if press and press.slot then
-    -- a click on a slot (no drag): open the drawer
-    if Career.slotLocked(c, press.slot) then self:_say("That slot has already started")
-    else self.overlay = "drawer" end
-  end
+---------------------------------------------------------------------------- debug: time
+-- A checkpoint at the start of the sim's day (once per day), kept on the app so they outlive
+-- the hub (tournaments switch scenes).
+function Hub:_checkpoint()
+  local c, sim = self.career, self.sim
+  self.day = sim.day
+  local cps = self.app.checkpoints
+  if not cps or cps.career ~= c then cps = { career = c, days = {} }; self.app.checkpoints = cps end
+  if cps.days[sim.day] then return end
+  cps.days[sim.day] = Career.snapshot(c)
+  cps.days[sim.day - KEEP_DAYS] = nil
+end
+
+-- Back to the start of this day, or of the day before when this one has only just begun.
+function Hub:_rewind()
+  local cps = self.app.checkpoints
+  if not cps or cps.career ~= self.career then return end
+  local day = self.sim.day
+  local cp = cps.days[day]
+  if cp and cps.days[day - 1] and Career.sinceSnapshot(self.career, cp) < REWIND_GRACE then day = day - 1 end
+  cp = cps.days[day]
+  if not cp then return end
+  for d in pairs(cps.days) do if d > day then cps.days[d] = nil end end   -- they will be lived again
+  Career.restore(self.career, cp)
+  self.sim = self.career.sim
+  self.day = self.sim.day
+  self.ff, self.sel = false, nil
+  self.view = View.new(self.cam)
+  self.shown, self.flash = {}, {}
+  self:_goRoom(self.sim.location)
+  self.follow, self.fade = true, 0
 end
 
 function Hub:_enter()
@@ -333,14 +346,20 @@ function Hub:_enter()
 end
 
 function Hub:keypressed(key)
-  if (key == "left" or key == "right") and not self.overlay then
+  if (key == "a" or key == "d") and not self.overlay then
     for _, d in ipairs(self:_doors()) do
-      if (d.side < 0) == (key == "left") then self:_goRoom(d.room) end
+      if (d.side < 0) == (key == "a") then self:_goRoom(d.room) end
     end
   end
+  -- debug time keys (no UI)
+  if key == "space" then self.paused = not self.paused end
+  if key == "right" then self.ff, self.paused = true, false end
+  if key == "u" then Career.unlockAll(self.career) end
+  if key == "left" then self:_rewind() end
   if key == "escape" then
     if self.overlay == "athlete" then
       if self.athleteView:escape() == "close" then self.overlay = nil end
+    elseif self.sel then self.sel = nil
     elseif self.overlay then self.overlay = nil else self.app:switch("title") end
   end
 end
@@ -355,8 +374,9 @@ local function dashedRect(r, col, alpha)
 end
 
 -- Row states are shown, not explained: a done block is crossed out and dimmed, the running
--- block is lit with a NOW tag and its progress, and while you drag a program the open slots
--- pulse as drop targets (locked ones stay put).
+-- block is lit with a NOW tag and its progress. With the drawer open, the slot the next card
+-- goes into is outlined (solid and pulsing when you picked it yourself: the next card
+-- replaces it, the next slot swaps with it), and a slot that just changed flashes.
 function Hub:_drawPlan()
   local P = HB.plan
   local sim, c = self.sim, self.career
@@ -365,18 +385,17 @@ function Hub:_drawPlan()
   Draw.panel(P.x, P.y, P.w, self.planH)
   Draw.text(string.format("TODAY  -  DAY %d", sim.day), P.x + 5, P.y + 4, C.textDim, font)
   local cur = Training.block(sim)
-  local target = self.drag and self:_dropSlot(self.mx, self.my)
+  local picking = self.overlay == "drawer"
+  local target = picking and (self.sel or Career.nextEmptySlot(c))
   local pulse = 0.55 + 0.45 * math.sin(love.timer.getTime() * 6)
-  local preview = self:_dropPreview()        -- the drop shown in place, before you let go
+  local flashed = {}
+  if self.slotFlash then for _, i in ipairs(self.slotFlash.slots) do flashed[i] = self.slotFlash.t / 0.35 end end
   for _, r in ipairs(rows) do
     local b = r.block
     local now, past = cur == b, sim.clock >= b.stop
     local time = Training.clockText(b.start)
-    local previewed = r.slot and preview and preview[r.slot] ~= nil
     local id = r.slot and c.plan[r.slot]
-    if previewed then id = preview[r.slot] end      -- may be false: a swap empties it
     local program = r.slot and Career.program(id)
-    local dragging = not previewed and self.drag and self.drag.kind == "slot" and self.drag.from == r.slot
     local tx = r.slot and r.x + 5 or r.x + 2
     local lx = r.slot and r.x + 36 or r.x + 33
     local ty = r.y + math.floor((r.h - 8) / 2) - 1
@@ -391,7 +410,7 @@ function Hub:_drawPlan()
       love.graphics.rectangle("fill", r.x, r.y + r.h - 1, math.floor(r.w * u), 1)
       Draw.text("NOW", r.x, ty, HB.accent, font, "right", r.w - 3)
       if r.slot and not program then label = "Free time" end
-    elseif r.slot and program and not dragging then
+    elseif r.slot and program then
       local cc = CAT_COLOR[program.cat]
       Draw.color(past and { 0.13, 0.15, 0.19 } or { 0.20, 0.25, 0.33 })
       love.graphics.rectangle("fill", r.x, r.y, r.w, r.h)
@@ -399,21 +418,27 @@ function Hub:_drawPlan()
       love.graphics.rectangle("fill", r.x, r.y, 2, r.h)
       label = program.label
     elseif r.slot and not past then
-      -- open empty slot: dashed; a drop target while dragging
-      local hot = target == r.slot or (not self.drag and inside(r, self.mx, self.my))
-      local col = (hot or self.drag) and HB.accent or C.textDim
-      dashedRect(r, col, hot and 1 or (self.drag and pulse or 0.6))
-      label, labelCol = hot and self.drag and "drop here" or "+ add", col
+      -- open empty slot: dashed
+      local hot = target == r.slot or inside(r, self.mx, self.my)
+      local col = hot and HB.accent or C.textDim
+      dashedRect(r, col, hot and 1 or 0.6)
+      label, labelCol = "+ add", col
     elseif r.slot then
       label = "Free time"
     end
-    if previewed then
-      Draw.color(HB.accent)
-      love.graphics.rectangle("line", r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1)
-    elseif r.slot and program and not now and not past and not dragging and self.drag then
-      -- a filled open slot also takes a drop (replaces it)
-      Draw.color(HB.accent, target == r.slot and 1 or pulse * 0.6)
-      love.graphics.rectangle("line", r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1)
+    if r.slot and not now and not past then
+      if flashed[r.slot] then
+        Draw.color(HB.accent, 0.35 * flashed[r.slot])
+        love.graphics.rectangle("fill", r.x, r.y, r.w, r.h)
+      end
+      if self.sel == r.slot then
+        Draw.color(HB.accent, pulse)
+        love.graphics.rectangle("line", r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1)
+        love.graphics.rectangle("line", r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3)
+      elseif program and (target == r.slot or (picking and inside(r, self.mx, self.my))) then
+        Draw.color(HB.accent, target == r.slot and 1 or 0.6)
+        love.graphics.rectangle("line", r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1)
+      end
     end
     if past then labelCol = { 0.45, 0.47, 0.53 } end
     if not now and not r.slot and not past then labelCol = C.textDim end
@@ -429,15 +454,25 @@ function Hub:_drawPlan()
 end
 
 ---------------------------------------------------------------------------- drawing: drawer
-local function drawCard(r, p, alpha)
+local function drawCard(r, p, missing)
   local cc = CAT_COLOR[p.cat]
-  Draw.color({ 0.18, 0.22, 0.30 }, alpha)
+  local locked = missing and #missing > 0
+  Draw.color(locked and { 0.12, 0.14, 0.18 } or { 0.18, 0.22, 0.30 })
   love.graphics.rectangle("fill", r.x, r.y, r.w, r.h)
-  Draw.color(cc, alpha)
+  Draw.color(cc, locked and 0.3 or 1)
   love.graphics.rectangle("fill", r.x, r.y, 3, r.h)
-  -- the tab already says court / gym: the card is just the name and what it trains
-  Draw.text(p.short or p.label, r.x + 7, r.y + 5, C.text, Assets.fonts.normal)
-  Draw.text(p.trains, r.x + 7, r.y + 19, C.textDim, Assets.fonts.small)
+  -- the tab already says court / gym: the card is just the name and what it trains; a locked
+  -- one shows what it waits for instead (sessions done / needed of each program before it)
+  Draw.text(p.short or p.label, r.x + 7, r.y + 5, locked and C.textDim or C.text, Assets.fonts.normal)
+  if locked then
+    local m = missing[1]
+    local req = Career.program(m.id)
+    Draw.text(string.format("%s %d/%d", req.short or req.label, m.have, m.need), r.x + 7, r.y + 19,
+      { 0.50, 0.52, 0.58 }, Assets.fonts.small)
+    if #missing > 1 then Draw.text("+" .. (#missing - 1), r.x, r.y + 19, { 0.50, 0.52, 0.58 }, Assets.fonts.small, "right", r.w - 4) end
+  else
+    Draw.text(p.trains, r.x + 7, r.y + 19, C.textDim, Assets.fonts.small)
+  end
 end
 
 function Hub:_drawDrawer()
@@ -453,46 +488,13 @@ function Hub:_drawDrawer()
     Draw.text(tab.cat.label, tab.x, tab.y + 4, on and C.text or C.textDim, Assets.fonts.small, "center", tab.w)
   end
   for _, card in ipairs(self:_cards()) do
-    local lifted = self.drag and self.drag.kind == "program" and self.drag.id == card.program.id
-    drawCard(card, card.program, lifted and 0.35 or 1)
-    if not self.drag and inside(card, self.mx, self.my) then
+    local missing = Career.missing(self.career, card.program.id)
+    drawCard(card, card.program, missing)
+    if #missing == 0 and inside(card, self.mx, self.my) then
       Draw.color(HB.accent)
       love.graphics.rectangle("line", card.x + 0.5, card.y + 0.5, card.w - 1, card.h - 1)
     end
   end
-end
-
--- While dragging over a slot that would take the drop: what the plan would look like after it
--- (slot -> program id or false). nil when the drop wouldn't change anything here.
-function Hub:_dropPreview()
-  local d = self.drag
-  if not d then return nil end
-  local c = self.career
-  local target = self:_dropSlot(self.mx, self.my)
-  if not target or Career.slotLocked(c, target) then return nil end
-  if d.kind == "program" then return { [target] = d.id } end
-  if d.kind == "slot" and target ~= d.from then
-    return { [target] = c.plan[d.from], [d.from] = c.plan[target] }
-  end
-end
-
--- The dragged program: a chip the size of a plan slot, held near its left end. Over a slot
--- that takes it, the slot itself shows the result instead (Hub:_dropPreview), so it hides.
-function Hub:_drawDragged()
-  local d = self.drag
-  if not d or self:_dropPreview() then return end
-  local p = Career.program(d.id)
-  if not p then return end
-  local r = self:_chipRect(self.mx, self.my)
-  Draw.color({ 0, 0, 0 }, 0.35)
-  love.graphics.rectangle("fill", r.x + 2, r.y + 3, r.w, r.h)
-  Draw.color({ 0.20, 0.25, 0.33 })
-  love.graphics.rectangle("fill", r.x, r.y, r.w, r.h)
-  Draw.color(CAT_COLOR[p.cat])
-  love.graphics.rectangle("fill", r.x, r.y, 2, r.h)
-  Draw.text(p.label, r.x + 6, r.y + math.floor((r.h - 8) / 2) - 1, C.text, Assets.fonts.small)
-  Draw.color(HB.accent)
-  love.graphics.rectangle("line", r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1)
 end
 
 ---------------------------------------------------------------------------- drawing: stats, top, desk
@@ -504,8 +506,14 @@ function Hub:_trainedStats()
   if not b then return nil end
   local set = {}
   if b.kind == "drill" then
-    for _, shot in ipairs(b.focus or {}) do set[shot] = true end
-    for stat in pairs(TD.drill.physical) do set[stat] = true end
+    for _, shot in ipairs(b.focus or {}) do
+      if shot == "footwork" then
+        for stat in pairs(TD.footwork.gains) do set[stat] = true end
+      else
+        set[shot] = true
+        for stat in pairs(TD.drill.physical) do set[stat] = true end
+      end
+    end
   elseif b.kind == "gym" or b.kind == "warmup" then
     for _, ex in ipairs(b.kind == "warmup" and { "jog" } or b.focus or {}) do
       for stat in pairs(TD.exercises[ex].gains) do set[stat] = true end
@@ -641,7 +649,7 @@ function Hub:_deskBubble()
 end
 
 function Hub:_lobbyHover()
-  if self.room ~= "lobby" or self.overlay or self.drag then return nil end
+  if self.room ~= "lobby" or self.overlay then return nil end
   local B = self:_buttons()
   if self.hover == "desk" and inside(self:_deskBubble(), self.mx, self.my) then return "desk" end
   if inside(B.board, self.mx, self.my) then return "board" end
@@ -692,7 +700,6 @@ function Hub:draw()
   self:_drawDoors()
   self:_drawButtons()
   if self.overlay == "drawer" then self:_drawDrawer() end
-  self:_drawDragged()
   if self.toast then
     Draw.text(self.toast.text, 0, HB.hintY - 14, HB.accent, Assets.fonts.small, "center", Layout.width)
   end

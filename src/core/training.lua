@@ -213,11 +213,29 @@ function Training.practice(stats, shotName, n, rng)
   return out
 end
 
+-- One shadow footwork rep: off to a corner (T.footwork.corners, random side) and back, at his
+-- footwork stat's top speed. Times are rep seconds from the split step.
+-- Returns { contact = corner {x, y}, h, contactT, endT, quality }.
+function Training.footworkRep(s, rng)
+  local F = T.footwork
+  local c = pick(rng, F.corners)
+  local side = rng() < 0.5 and -1 or 1
+  local spot = { x = side * c.x, y = c.y }
+  local d = math.sqrt((spot.x - F.base.x) ^ 2 + (spot.y - F.base.y) ^ 2)
+  local v = Curve.at(Stats.speed, Training.stats(s).speed) * F.effort
+  local move = F.split + d / v
+  return { contact = spot, h = c.h, contactT = move, endT = move + F.hold + d / v + F.after, quality = "good",
+           footwork = true }
+end
+
 -- Next rep of the set, starting at a.t0: drills fly a real feed and return; gym reps take repTime.
 local function startRep(s, a, t0)
   a.started = a.started + 1
   local cur
-  if a.kind == "drill" then
+  if a.name == "footwork" then
+    cur = Training.footworkRep(s, s.rng)
+    cur.contactT, cur.endT = t0 + cur.contactT, t0 + cur.endT
+  elseif a.kind == "drill" then
     cur = Training.drillRep(s, a.name, s.rng)
     cur.contactT = t0 + cur.feedTime
     cur.endT = cur.contactT + math.max(cur.retTime + T.drill.after, T.drill.recover)
@@ -235,7 +253,10 @@ local function finishRep(s, a)
   a.reps = a.reps + 1
   local q = a.cur.quality
   s.totalReps = s.totalReps + 1
-  if a.kind == "drill" then
+  if a.name == "footwork" then
+    for stat, g in pairs(T.footwork.gains) do addProgress(s, stat, g) end
+    event(s, { type = "rep", skill = "speed", quality = q, gain = T.footwork.gains.speed })
+  elseif a.kind == "drill" then
     local Q = T.quality
     local gain = q == "perfect" and Q.perfectGain or (q == "miss" and Q.missGain or 1)
     addProgress(s, a.name, gain)
@@ -273,6 +294,12 @@ local function activity(kind, name, label, dur, fields)
 end
 
 local function drillSet(s, shot)
+  if shot == "footwork" then
+    local F = T.footwork
+    return activity("drill", "footwork", "Shadow footwork", math.huge,
+      { lead = F.lead, reps = 0, started = 0, repsTarget = irange(s.rng, F.reps), nextStart = F.lead, unit = "corner",
+        energyUse = "drill", onPlan = true, main = "speed" })
+  end
   local D = T.drill
   local n = irange(s.rng, D.reps)
   -- dur is set when the last rep starts (rep lengths come from the flights)
@@ -290,7 +317,7 @@ local function exerciseSet(s, name, energyUse)
   return activity("exercise", name, E.label, math.huge,
     { lead = 2.0, repTime = E.repTime, contact = 0.5, reps = 0, started = 0, repsTarget = n, gains = E.gains,
       nextStart = 2.0,
-      main = main, unit = E.unit, energyUse = energyUse or "gym", onPlan = true })
+      main = main, unit = E.unit, energyUse = energyUse or "gym", energyMul = E.energy, onPlan = true })
 end
 
 local function habit(s, name, def)
@@ -434,6 +461,7 @@ end
 -- New day: back at the first block, a few minutes early or late.
 local function newDay(s)
   s.day = s.day + 1
+  s.sessionBlock = nil
   s.energy = 1
   local first = (s.schedule or SCHEDULE)[1]
   s.location = s.arriveAt or first.loc or T.rooms[1]
@@ -449,7 +477,19 @@ local function finish(s, a)
     newDay(s)
     return
   end
-  if a.kind == "drill" or a.kind == "exercise" then s.setsDone = s.setsDone + 1 end
+  if a.kind == "drill" or a.kind == "exercise" then
+    s.setsDone = s.setsDone + 1
+    -- T.sessionSets sets in one program block make it a session (unlocks need sessions)
+    local b = a.block
+    if b and b.program and a.reps > 0 then
+      if s.sessionBlock ~= b then s.sessionBlock, s.sessionSets = b, 0 end
+      s.sessionSets = s.sessionSets + 1
+      if s.sessionSets == T.sessionSets then
+        s.sessions[b.program] = (s.sessions[b.program] or 0) + 1
+        event(s, { type = "session", program = b.program, count = s.sessions[b.program] })
+      end
+    end
+  end
   start(s, nextActivity(s))
 end
 
@@ -463,7 +503,7 @@ local function advance(s, a, dt)
   if use == "rest" then s.energy = math.min(1, s.energy + E.rest * dt)
   elseif use == "nap" then s.energy = math.min(1, s.energy + E.nap * dt)
   elseif use and E[use] and a.t > (a.lead or 0) then
-    local drain = E[use]
+    local drain = E[use] * (a.energyMul or 1)
     s.energy = math.max(0, s.energy - drain * dt)
   end
 
@@ -534,7 +574,7 @@ function Training.new(opts)
   opts = opts or {}
   local s = { rng = opts.rng or math.random, day = 0, events = {}, log = {}, skills = {},
               energy = 1, missStreak = 0, perfectStreak = 0, setsDone = 0, totalReps = 0, hype = 0, pace = 1,
-              music = false, schedule = opts.schedule or SCHEDULE, statsHook = opts.statsHook,
+              music = false, schedule = opts.schedule or SCHEDULE, statsHook = opts.statsHook, sessions = {},
               arriveAt = opts.arriveAt }
   for name, level in pairs(opts.start or T.start) do s.skills[name] = { level = level, progress = 0 } end
   newDay(s)

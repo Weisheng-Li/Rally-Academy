@@ -178,8 +178,11 @@ local function trainedBy(k)
   for _, p in ipairs(Career.data.programs) do
     local hit = false
     if p.kind == "drill" then
-      for _, f in ipairs(p.focus or {}) do if f == k then hit = true end end
-      if TD.drill.physical[k] then hit = true end
+      for _, f in ipairs(p.focus or {}) do
+        if f == k then hit = true end
+        if f == "footwork" then hit = hit or TD.footwork.gains[k] ~= nil
+        elseif TD.drill.physical[k] then hit = true end
+      end
     elseif p.kind == "gym" then
       for _, ex in ipairs(p.focus or {}) do if TD.exercises[ex].gains[k] then hit = true end end
     end

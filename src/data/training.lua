@@ -50,6 +50,23 @@ T.drill = {
   physical = { legs = 0.15, stamina = 0.1, speed = 0.05 },
 }
 
+-- Shadow footwork (a drill block with focus "footwork"): no shuttle, no feeder. From base he
+-- split-steps, moves to one of the six corners of his half (x side random), plays a shadow
+-- stroke there (lunge at the front, overhead at the back) and recovers to base. One corner =
+-- one rep; reps per set (min, max). He runs at his footwork stat's top speed (src/data/
+-- stats.lua speed) times `effort`; hold = s at the corner, after = s settling at base.
+-- Every corner trains his movement: gains per rep.
+T.footwork = {
+  label = "shadow footwork", reps = { 8, 12 }, lead = 2.0, split = 0.12, hold = 0.3, after = 0.35, effort = 0.8,
+  base = { x = 0, y = 3.3 },
+  corners = { { x = 1.7, y = 1.6, h = 0.7 }, { x = 2.3, y = 3.6, h = 1.2 }, { x = 1.8, y = 5.6, h = 2.1 } },
+  gains = { speed = 0.6, legs = 0.4, stamina = 0.3 },
+}
+
+-- A program block counts as a session (toward unlocking the next programs, src/data/
+-- career.lua needs) once he has finished this many sets in it.
+T.sessionSets = 3
+
 -- The feeder: stands here on the far half and hits feeds from height h (m).
 T.feeder = { x = 0.3, y = -2.3, h = 1.0 }
 
@@ -77,6 +94,11 @@ T.exercises = {
   skip      = { label = "Skipping rope",  repTime = 3.0, reps = { 6, 10 }, gains = { speed = 0.8, stamina = 0.5 }, unit = "x10 skips" },
   treadmill = { label = "Treadmill run",  repTime = 4.0, reps = { 8, 12 }, gains = { stamina = 1, speed = 0.3 }, unit = "x100 m" },
   press     = { label = "Shoulder press", repTime = 2.4, reps = { 6, 10 }, gains = { power = 1 } },
+  lunge     = { label = "Walking lunges", repTime = 2.2, reps = { 8, 12 }, gains = { legs = 0.8, speed = 0.3 } },
+  sprint    = { label = "Treadmill sprints", repTime = 3.0, reps = { 6, 8 }, gains = { stamina = 1.1, speed = 0.7 },
+                unit = "x30 s", energy = 1.6 },
+  jumpsquat = { label = "Jump squats",    repTime = 2.0, reps = { 6, 10 }, gains = { power = 0.8, legs = 0.6, speed = 0.4 },
+                energy = 1.3 },
   jog       = { label = "Jogging laps",   repTime = 5.0, reps = { 4, 6 },  gains = { stamina = 0.4, speed = 0.1 }, unit = "laps" },
 }
 

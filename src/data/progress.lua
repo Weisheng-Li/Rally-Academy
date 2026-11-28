@@ -39,7 +39,7 @@ P.staminaShots = { [1] = 5, [3] = 8, [5] = 12, [7] = 18, [10] = 30 }
 
 -- Reps-per-day estimate from the plan (src/core/career.lua Career.dailyReps): share of a
 -- block spent working (the rest is breaks and walking), seconds per drill rep.
-P.estimate = { work = 0.55, drillRep = 2.4 }   -- checked against a simulated day: within ~25% (net runs higher: perfect reps count double)
+P.estimate = { work = 0.55, drillRep = 2.4, footworkRep = 3.4 }   -- checked against a simulated day: within ~25% (net runs higher: perfect reps count double)
 
 -- Practice shots drawn on a shot card / per level on the track.
 P.practice = { card = 20, track = 120 }

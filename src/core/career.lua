@@ -89,16 +89,56 @@ function Career.slotLocked(c, i)
   return c.sim.clock >= c.slots[i].start
 end
 
+-- Sessions he has done of a program (see Training: T.sessionSets sets in one block).
+function Career.sessions(c, id) return c.sim.sessions[id] or 0 end
+
+-- Has he done enough of the programs this one needs (src/data/career.lua needs)?
+function Career.unlocked(c, id)
+  local p = PROGRAMS[id]
+  if not p then return false end
+  for req, n in pairs(p.needs or {}) do
+    if Career.sessions(c, req) < n then return false end
+  end
+  return true
+end
+
+-- What a locked program still waits for: { { id, label, have, need } } in a fixed order.
+function Career.missing(c, id)
+  local out = {}
+  for req, n in pairs(PROGRAMS[id].needs or {}) do
+    local have = Career.sessions(c, req)
+    if have < n then out[#out + 1] = { id = req, label = PROGRAMS[req].label, have = have, need = n } end
+  end
+  table.sort(out, function(a, b) return a.id < b.id end)
+  return out
+end
+
+-- Debug: every program open (sessions topped up to what everything needs).
+function Career.unlockAll(c)
+  for _, p in ipairs(CD.programs) do
+    for req, n in pairs(p.needs or {}) do c.sim.sessions[req] = math.max(Career.sessions(c, req), n) end
+  end
+end
+
 function Career.setSlot(c, i, id)
   if Career.slotLocked(c, i) then return false end
-  if id and not PROGRAMS[id] then return false end
+  if id and not (PROGRAMS[id] and Career.unlocked(c, id)) then return false end
   c.plan[i] = id or false
   fill(c.slots[i], c.plan[i])
   frame(c)
   return true
 end
 
--- Swap two slots' programs (drag one onto another); both must be open.
+-- The first slot that hasn't started and has nothing in it (where the next picked program
+-- goes), or nil when every open slot is filled.
+function Career.nextEmptySlot(c)
+  for i = 1, #c.slots do
+    if not c.plan[i] and not Career.slotLocked(c, i) then return i end
+  end
+  return nil
+end
+
+-- Swap two slots' programs; both must be open.
 function Career.swapSlots(c, i, j)
   if Career.slotLocked(c, i) or Career.slotLocked(c, j) then return false end
   c.plan[i], c.plan[j] = c.plan[j], c.plan[i]
@@ -117,7 +157,10 @@ function Career.dailyReps(c)
   local function add(k, v) out[k] = (out[k] or 0) + v end
   for _, b in ipairs(c.schedule) do
     local sec = (b.stop - b.start) / T.minutesPerSecond * E.work
-    if b.kind == "drill" and b.focus then
+    if b.kind == "drill" and b.focus and b.focus[1] == "footwork" then
+      local reps = sec / E.footworkRep
+      for stat, g in pairs(T.footwork.gains) do add(stat, reps * g) end
+    elseif b.kind == "drill" and b.focus then
       local reps = sec / E.drillRep
       for _, shot in ipairs(b.focus) do add(shot, reps / #b.focus) end
       for stat, g in pairs(T.drill.physical) do add(stat, reps * g) end
@@ -131,6 +174,39 @@ function Career.dailyReps(c)
     end
   end
   return out
+end
+
+---------------------------------------------------------------------------- checkpoints (debug rewind)
+-- A deep copy that keeps shared tables shared (the sim's schedule blocks are the career's
+-- slots, the running activity points at its block...). Functions are kept as they are.
+local function deepCopy(v, memo)
+  if type(v) ~= "table" then return v end
+  if memo[v] then return memo[v] end
+  local out = {}
+  memo[v] = out
+  for k, x in pairs(v) do out[deepCopy(k, memo)] = deepCopy(x, memo) end
+  return setmetatable(out, getmetatable(v))
+end
+
+-- The whole career as it is now (taken every morning by the hub).
+function Career.snapshot(c)
+  local state = {}
+  for k, v in pairs(c) do state[k] = v end
+  return { state = deepCopy(state, {}), day = c.sim.day, clock = c.sim.clock }
+end
+
+-- Put the career back as it was at the snapshot, in place (c stays the same table, so the
+-- sim's stats hook, which reads c, keeps working). The snapshot stays reusable.
+function Career.restore(c, snap)
+  local state = deepCopy(snap.state, {})
+  for k in pairs(c) do c[k] = nil end
+  for k, v in pairs(state) do c[k] = v end
+end
+
+-- Sim seconds since the snapshot was taken (huge on another day).
+function Career.sinceSnapshot(c, snap)
+  if c.sim.day ~= snap.day then return math.huge end
+  return (c.sim.clock - snap.clock) / Training.data.minutesPerSecond
 end
 
 -- His stat levels as a match sees them.
