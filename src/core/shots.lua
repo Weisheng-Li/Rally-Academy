@@ -12,7 +12,15 @@ local Shots = { data = Data }
 
 local function lerp(a, b, t) return a + (b - a) * t end
 
-function Shots.typeFor(fromDepth, toDepth) return Data.matrix[fromDepth][toDepth] end
+-- Contact height band: "overhead" | "middle" | "low" (Data.bands).
+function Shots.bandOf(h)
+  if h >= Data.bands.overhead then return "overhead" end
+  if h < Data.bands.low then return "low" end
+  return "middle"
+end
+
+-- Shot type for a contact at height h aimed at a zone of depth toDepth.
+function Shots.typeFor(h, toDepth) return Data.matrix[Shots.bandOf(h)][toDepth] end
 
 local TQ = Data.technique
 local function tq(curve, level) return Curve.at(TQ[curve], level or 5) end
@@ -256,6 +264,22 @@ function Shots.contactOnPath(path, dt, h)
   end
   local last = path[#path]
   return { x = last.x, y = last.y }, (#path - 1) * dt, last.h
+end
+
+-- Where the falling shuttle passes down through height h, or nil when the flight never
+-- gets that high (after its peak). Returns ground point, time.
+function Shots.descendThrough(path, dt, h)
+  local peak = 1
+  for i = 2, #path do if path[i].h > path[peak].h then peak = i end end
+  if path[peak].h < h then return nil end
+  for i = peak + 1, #path do
+    if path[i].h <= h then
+      local a, b = path[i - 1], path[i]
+      local f = (a.h - h) / math.max(1e-6, a.h - b.h)
+      return { x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f }, (i - 2 + f) * dt
+    end
+  end
+  return nil
 end
 
 return Shots

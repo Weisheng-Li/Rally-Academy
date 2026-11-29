@@ -17,16 +17,19 @@ return {
     long_serve  = { name = "High serve",  skill = "lift",  spec = { kind = "apex", apex = 6.0 }, serve = true },
   },
 
-  -- [hitting from depth][target depth] -> shot type
+  -- [contact height band][target depth] -> shot type. The band comes from how high he meets
+  -- the shuttle (bands, m), not from where on the court he is: a high ball in mid-court is
+  -- a smash, a low one at the back a lift.
   matrix = {
-    back  = { back = "clear",      mid = "smash", front = "drop" },
-    mid   = { back = "push_clear", mid = "drive", front = "block" },
-    front = { back = "lift",       mid = "push",  front = "net" },
+    overhead = { back = "clear",      mid = "smash", front = "drop" },
+    middle   = { back = "push_clear", mid = "drive", front = "block" },
+    low      = { back = "lift",       mid = "push",  front = "net" },
   },
+  bands = { overhead = 1.6, low = 1.1 },   -- overhead at or above, low below; middle between
 
   -- Contact height (m) by depth: early / on time / fully stretched (interpolated by stretch).
   contactHeight = {
-    back  = { early = 2.15, ontime = 2.0, stretched = 1.6 },  -- must stay <= Body.MAX_REACH (2.19 m), see tests
+    back  = { early = 2.45, ontime = 2.3, stretched = 1.6 },  -- must stay <= Body.MAX_REACH (2.61 m), see tests
     mid   = { early = 1.6, ontime = 1.3, stretched = 0.8 },
     front = { early = 1.0, ontime = 0.6, stretched = 0.3 },
   },
@@ -62,7 +65,7 @@ return {
     tightness = { [1] = 2.5, [3] = 1.8, [5] = 1.0, [10] = 0.85 },
     -- highest contact (m) from the overhead technique (mean of clear, drop, smash): beginners
     -- have no overhead, so they let it drop and hit flat or upward (and can't smash, minContact)
-    contactCeiling = { [1] = 1.5, [2] = 1.7, [3] = 1.9, [4] = 2.0, [5] = 2.15 },
+    contactCeiling = { [1] = 1.5, [2] = 1.7, [3] = 1.9, [4] = 2.1, [5] = 2.3, [7] = 2.45, [10] = 2.55 },
   },
   timingMul = { early = 0.85, ontime = 1.0 },   -- stretched: technique.late
   -- serves: your own toss, no movement, no incoming shot -> much steadier than a rally shot
@@ -71,6 +74,7 @@ return {
   incomingMul = { smash = 1.25, drive = 1.10 },     -- returning fast shots is harder
 
   earlySlack = 0.30,         -- arrive this many seconds before the shuttle = early
+  highContactStep = 0.1,     -- m: early, he takes it at the highest of these steps he can reach in time
   smashSpeedStep = 2.0,      -- m/s steps when slowing a smash down to clear the net
 
   skillNames = { clear = "Clear", smash = "Smash", drop = "Drop", net = "Net", drive = "Drive", lift = "Lift" },

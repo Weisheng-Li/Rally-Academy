@@ -122,7 +122,7 @@ end
 function CourtView.drawRacket(f, alpha)
   Draw.color({ 0.85, 0.85, 0.9 }, alpha or 1)
   love.graphics.setLineWidth(1)
-  love.graphics.line(f.shoulderX, f.shoulderY, f.headStartX, f.headStartY)
+  love.graphics.line(f.gripX, f.gripY, f.headStartX, f.headStartY)
   love.graphics.push()
   love.graphics.translate(f.headCX, f.headCY)
   love.graphics.rotate(f.headAngle)

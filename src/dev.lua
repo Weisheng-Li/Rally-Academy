@@ -22,6 +22,7 @@
 --   --plan A,B,C,D             with --career: start with these programs in slots 1-4 (- = empty)
 --   --player K                 tournament: the comparison panel shows seed K (as if clicked)
 --   --unlock                   with --career: every training program unlocked
+--   --scene NAME               open a scene by name (src/scenes/NAME.lua), e.g. quickmatch
 --   --title                    with --career: show the title screen (career running) instead
 --   --autoplay                 career: tournaments play themselves (AI plays your matches at x3,
 --                              screens move on by themselves); prints each step
@@ -57,6 +58,7 @@ function Dev.parse(args)
       for id in (v .. ","):gmatch("([^,]*),") do d.plan[#d.plan + 1] = id ~= "" and id ~= "-" and id or false end
       i = i + 1
     elseif a == "--title" then d.title = true
+    elseif a == "--scene" then d.scene = v; i = i + 1
     elseif a == "--unlock" then d.unlock = true
     elseif a == "--autoplay" then d.autoplay = true; d.autoDecisions = math.huge
     elseif a == "--gif" then d.gifAt = tonumber(v); i = i + 1

@@ -31,16 +31,26 @@ function Figure.athlete(cam, a, h)
 end
 
 -- Racket from a shoulder point, rotated in 2D to point at height h (ready angle if nil),
--- or at an explicit `angle` (rad above horizontal) when given.
+-- or at an explicit `angle` (rad above horizontal) when given. For contacts above what the
+-- racket alone reaches, the hand rises above the shoulder (Body.grip): the handle starts at
+-- gripX, gripY (no arm is drawn; the racket floats where the hand is).
 function Figure.racket(sx, sy, k, right, h, angle)
-  local ang = angle or (h and Body.racketAngle(h)) or math.rad(Body.READY_ANGLE)
+  -- an explicit angle (a swing) keeps the hand where the contact height h puts it
+  local lift, ang = 0, angle
+  if h then
+    local a
+    lift, a = Body.grip(h)
+    ang = ang or a
+  end
+  ang = ang or math.rad(Body.READY_ANGLE)
+  local gx, gy = sx, sy - lift * k
   local ux, uy = right * math.cos(ang), -math.sin(ang)
   local L = Body.RACKET_LENGTH * k
   local headLen = Body.RACKET_HEAD * k
-  local tx, ty = sx + ux * L, sy + uy * L
+  local tx, ty = gx + ux * L, gy + uy * L
   local hx, hy = tx - ux * headLen, ty - uy * headLen
   return {
-    shoulderX = sx, shoulderY = sy,
+    shoulderX = sx, shoulderY = sy, gripX = gx, gripY = gy,
     tipX = tx, tipY = ty, headStartX = hx, headStartY = hy,
     headCX = (tx + hx) / 2, headCY = (ty + hy) / 2, headAngle = math.atan2(uy, ux),
     headLen = headLen, headWidth = Body.RACKET_HEAD_WIDTH * k, racketLen = L,

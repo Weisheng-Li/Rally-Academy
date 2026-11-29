@@ -23,7 +23,7 @@ return {
       local f = sprite(y, side)
       t:near(f.racketLen / f.bodyH, Body.RACKET_LENGTH / Body.HEIGHT, 1e-9, string.format("y=%.1f", y))
       -- measured from the drawn endpoints too
-      local px = math.sqrt((f.tipX - f.shoulderX) ^ 2 + (f.tipY - f.shoulderY) ^ 2)
+      local px = math.sqrt((f.tipX - f.gripX) ^ 2 + (f.tipY - f.gripY) ^ 2)
       t:near(px / f.bodyH, Body.RACKET_LENGTH / Body.HEIGHT, 1e-9, string.format("endpoints y=%.1f", y))
     end)
   end,
@@ -70,7 +70,7 @@ return {
   ["racket sprite length is the same at every angle"] = function(t)
     for h = 0.3, 2.5, 0.2 do
       local f = sprite(3.6, 1, h)
-      local px = math.sqrt((f.tipX - f.shoulderX) ^ 2 + (f.tipY - f.shoulderY) ^ 2)
+      local px = math.sqrt((f.tipX - f.gripX) ^ 2 + (f.tipY - f.gripY) ^ 2)
       t:near(px, f.racketLen, 1e-9, string.format("h=%.1f", h))
     end
   end,
@@ -153,6 +153,19 @@ return {
       t:near(f.headCX, sx, f.headWidth / 2, string.format("on the strings y=%.1f", y))
       t:near(g.contact.h, Shots.data.serveHeight, 1e-9, "contact at the serve height")
       t:ok(g.contact.h < 1.15, "below the 1.15 m service rule")
+    end)
+  end,
+
+  ["a high contact lifts the floating racket off the shoulder; the drawn tip is at the contact height"] = function(t)
+    each(function(y, side)
+      for _, h in ipairs({ 1.0, 1.8, Body.RACKET_TOP, 2.4, Body.MAX_REACH }) do
+        local f = sprite(y, side, h)
+        local msg = string.format("y=%.1f h=%.2f", y, h)
+        t:near(f.tipY, f.feetY - h * f.k, 1e-6, "tip at h " .. msg)
+        t:near(f.gripX, f.shoulderX, 1e-9, "hand straight above the shoulder " .. msg)
+        local lift = (f.shoulderY - f.gripY) / f.k
+        t:near(lift, select(1, Body.grip(h)), 1e-9, "hand lift " .. msg)
+      end
     end)
   end,
 }

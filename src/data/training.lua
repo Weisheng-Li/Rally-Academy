@@ -59,7 +59,7 @@ T.drill = {
 T.footwork = {
   label = "shadow footwork", reps = { 8, 12 }, lead = 2.0, split = 0.12, hold = 0.3, after = 0.35, effort = 0.8,
   base = { x = 0, y = 3.3 },
-  corners = { { x = 1.7, y = 1.6, h = 0.7 }, { x = 2.3, y = 3.6, h = 1.2 }, { x = 1.8, y = 5.6, h = 2.1 } },
+  corners = { { x = 1.7, y = 1.6, h = 0.7 }, { x = 2.3, y = 3.6, h = 1.2 }, { x = 1.8, y = 5.6, h = 2.4 } },
   gains = { speed = 0.6, legs = 0.4, stamina = 0.3 },
 }
 
@@ -80,11 +80,11 @@ T.shots = {
             aim = { x = 1.8, y = -5.6 }, label = "lifts" },
   drive = { shot = "drive", feed = { kind = "net", clearance = 0.3 }, x = { 1.8, 2.5 }, y = { 3.6, 4.4 }, h = 1.2,
             aim = { x = 2.0, y = -4.0 }, label = "drives" },
-  clear = { shot = "clear", feed = { kind = "apex", apex = 5.5 }, x = { 0.3, 2.0 }, y = { 5.2, 6.0 }, h = 2.0,
+  clear = { shot = "clear", feed = { kind = "apex", apex = 5.5 }, x = { 0.3, 2.0 }, y = { 5.2, 6.0 }, h = 2.3,
             aim = { x = 1.8, y = -5.7 }, label = "clears" },
-  drop  = { shot = "drop",  feed = { kind = "apex", apex = 5.5 }, x = { 0.3, 2.0 }, y = { 5.2, 6.0 }, h = 2.0,
+  drop  = { shot = "drop",  feed = { kind = "apex", apex = 5.5 }, x = { 0.3, 2.0 }, y = { 5.2, 6.0 }, h = 2.3,
             aim = { x = 1.4, y = -1.4 }, label = "drops" },
-  smash = { shot = "smash", feed = { kind = "apex", apex = 4.5 }, x = { 0.3, 1.8 }, y = { 4.8, 5.6 }, h = 2.0,
+  smash = { shot = "smash", feed = { kind = "apex", apex = 4.5 }, x = { 0.3, 1.8 }, y = { 4.8, 5.6 }, h = 2.3,
             aim = { x = 1.6, y = -3.6 }, label = "smashes" },
 }
 

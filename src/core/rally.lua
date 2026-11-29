@@ -101,7 +101,7 @@ function Rally:_buildOptions(d)
     add("long_serve", "Long", { x = rx * 1.0, y = rs * 6.0 }, "long_serve", court)
   else
     for _, z in ipairs(Court.ZONES) do
-      add(z.id, z.label, aim(Court.zonePos(z, recv.side)), Shots.typeFor(d.depth, z.depth), nil)
+      add(z.id, z.label, aim(Court.zonePos(z, recv.side)), Shots.typeFor(d.h0, z.depth), nil)
     end
   end
   return options
@@ -177,6 +177,24 @@ function Rally.receive(recv, path, dt, landing, time)
   end
   if a2.state == "winner" then return { outcome = "winner", a = a2 } end
   hh = Shots.contactHeight(Court.depthOf(pt), a2, recv.stats)
+  -- early: he doesn't wait for it to drop to the usual height, he takes it as high as he can
+  -- reach in time (capped by his overhead technique). A flat shot never gets that high on his
+  -- side, so it is still met where it comes.
+  if a2.state == "early" then
+    local step = Shots.data.highContactStep
+    local h = math.floor(Shots.contactCeiling(recv.stats) / step) * step
+    while h > hh + 1e-6 do
+      local p3, t3 = Shots.descendThrough(path, dt, h)
+      if p3 and p3.y * recv.side > 0 then
+        local a3 = recv:arrival(p3, t3, E)
+        if a3.state == "early" or a3.state == "ontime" then
+          pt, tc, hh, a2 = p3, t3, h, a3
+          break
+        end
+      end
+      h = h - step
+    end
+  end
   if a2.state ~= "stretched" then
     a2.bodyDest = recv:hittingSpot(pt)       -- stand beside/behind the actual contact
   end

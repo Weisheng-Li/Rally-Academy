@@ -23,6 +23,8 @@ function App.new(args)
                                                    level = self.dev.career, name = "Alex",
                                                    plan = self.dev.plan })
     self:switch(self.dev.title and "title" or "hub", { open = self.dev.open })
+  elseif self.dev.scene then
+    self:switch(self.dev.scene)
   elseif self.dev.demo then
     self:switch("demo_" .. self.dev.demo)
   elseif self.dev.profile then
