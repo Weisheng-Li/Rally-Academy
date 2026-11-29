@@ -102,7 +102,7 @@ function Rally:_buildOptions(d)
     add("long_serve", "Long", { x = rx * 1.0, y = rs * 6.0 }, "long_serve", court)
   else
     for _, z in ipairs(Court.ZONES) do
-      add(z.id, z.label, aim(Court.zonePos(z, recv.side)), Shots.typeFor(d.h0, z.depth), nil)
+      add(z.id, z.label, aim(Court.zonePos(z, recv.side)), Shots.shotFor(d.h0, z.depth, hitter.stats, d.contact), nil)
     end
   end
   return options

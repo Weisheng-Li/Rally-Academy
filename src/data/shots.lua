@@ -5,6 +5,7 @@
 return {
   types = {
     clear       = { name = "Clear",       skill = "clear", spec = { kind = "apex", apex = 5.5 } },
+    punch_clear = { name = "Punch clear", skill = "clear", spec = { kind = "apex", apex = 3.6 } },
     smash       = { name = "Smash",       skill = "smash", spec = { kind = "speed" }, minContact = 1.9,
                     power = { share = 1.0, clearance = 0.15, maxY = 5.9, minSpeed = 25 } },
     drop        = { name = "Drop",        skill = "drop",  spec = { kind = "net", clearance = 0.25 } },
@@ -30,6 +31,13 @@ return {
     low      = { back = "lift",       mid = "flat_lift", front = "net" },
   },
   bands = { overhead = 1.6, low = 1.1 },   -- overhead at or above, low below; middle between
+  -- Upgrades: once his technique for `skill` reaches `level`, `shot` replaces the matrix shot
+  -- (unless he is stretched: then the plain one). Punch clear: a flat clear (3.6 m high, ~0.5 s
+  -- quicker) that makes the opponent let it drop instead of smashing it; a stretched clear
+  -- stays high to buy time.
+  upgrades = {
+    clear = { shot = "punch_clear", skill = "clear", level = 8 },
+  },
 
   -- Contact height (m) by depth: early / on time / fully stretched (interpolated by stretch).
   contactHeight = {

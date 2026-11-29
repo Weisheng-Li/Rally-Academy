@@ -181,4 +181,21 @@ return {
       t:ok(math.abs(flat.target.y) <= Court.LENGTH, tag .. ": lands in court")
     end
   end,
+
+  ["National and up punch the clear unless stretched: flatter, quicker, about as safe"] = function(t)
+    local ON, LATE = { state = "ontime" }, { state = "stretched", stretch = 0.6 }
+    t:ok(Shots.shotFor(2.6, "back", stats(8), ON) == "punch_clear", "National, on time: punch clear")
+    t:ok(Shots.shotFor(2.6, "back", stats(10), { state = "early" }) == "punch_clear", "Elite, early: punch clear")
+    t:ok(Shots.shotFor(1.8, "back", stats(10), LATE) == "clear", "stretched: the high clear, to buy time")
+    t:ok(Shots.shotFor(2.6, "back", stats(7), ON) == "clear", "below National: the plain clear")
+    t:ok(Shots.shotFor(2.6, "mid", stats(10), ON) == "smash", "only the clear is replaced")
+    for _, L in ipairs({ 8, 10 }) do
+      local ctx = { stats = stats(L), from = { x = 1.5, y = 5.6 }, h0 = 2.6, contact = ON, momentum = 0.3,
+                    maxSpeed = Curve.at(S.power, L) }
+      local punch = Shots.evaluate(ctx, { x = 1.85, y = -6.2 }, "punch_clear")
+      local clear = Shots.evaluate(ctx, { x = 1.85, y = -6.2 }, "clear")
+      t:ok(punch.flight < clear.flight - 0.3, string.format("Lv%d: %.2f s vs %.2f s", L, punch.flight, clear.flight))
+      t:ok(punch.success >= clear.success - 0.05, string.format("Lv%d: %.0f%% vs %.0f%% in", L, punch.success * 100, clear.success * 100))
+    end
+  end,
 }

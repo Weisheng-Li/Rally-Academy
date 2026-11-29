@@ -22,6 +22,17 @@ end
 -- Shot type for a contact at height h aimed at a zone of depth toDepth.
 function Shots.typeFor(h, toDepth) return Data.matrix[Shots.bandOf(h)][toDepth] end
 
+-- The shot he plays: typeFor, upgraded (Data.upgrades) when his technique allows and he is
+-- not stretched. stats / contact optional.
+function Shots.shotFor(h, toDepth, stats, contact)
+  local id = Shots.typeFor(h, toDepth)
+  local up = Data.upgrades[id]
+  if up and stats and (stats[up.skill] or 0) >= up.level and not (contact and contact.state == "stretched") then
+    return up.shot
+  end
+  return id
+end
+
 local TQ = Data.technique
 local function tq(curve, level) return Curve.at(TQ[curve], level or 5) end
 

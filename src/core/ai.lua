@@ -66,7 +66,7 @@ function AI.replyQuality(player, rr, incoming)
                 momentum = m, maxSpeed = player:maxLaunchSpeed() }
   local best = 0
   for _, z in ipairs(Court.ZONES) do
-    local ev = Shots.evaluate(ctx, Court.zonePos(z, -player.side), Shots.typeFor(rr.hh, z.depth))
+    local ev = Shots.evaluate(ctx, Court.zonePos(z, -player.side), Shots.shotFor(rr.hh, z.depth, player.stats, a))
     if ev.available and ev.success > best then best = ev.success end
   end
   player._replyCache[key] = best
