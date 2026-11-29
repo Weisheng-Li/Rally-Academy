@@ -17,7 +17,6 @@ return {
     flat_lift   = { name = "Flat lift",   skill = "lift",  spec = { kind = "speed" },
                     power = { share = 0.5, clearance = 0.25, tight = true, maxY = 6.3, minSpeed = 18 } },
     net         = { name = "Net shot",    skill = "net",   spec = { kind = "net", clearance = 0.12 } },
-    tight_net   = { name = "Tight net",   skill = "net",   spec = { kind = "net", clearance = 0.30 } },
     net_kill    = { name = "Net kill",    skill = "net",   spec = { kind = "speed" },
                     power = { share = 0.55, clearance = 0.03, maxY = 4.5, minSpeed = 20 } },
     short_serve = { name = "Short serve", skill = "net",   spec = { kind = "net", clearance = 0.15 }, serve = true },
@@ -40,10 +39,6 @@ return {
   -- Net kill: met within `within` m of the net and at least `above` m over the tape, the front
   -- target is a kill (fast and down; only if one fits physically, see types.net_kill.power).
   netKill = { within = 1.0, above = 0.05 },
-  -- Tight net (a choice next to the net shot, from net technique `level`): lands `y` m past the
-  -- net, peaking higher over the tape (types.tight_net) and dropping almost straight down. The
-  -- gamble: an opponent already at the net kills it; anyone else digs it out and lifts short.
-  tightNet = { y = 0.35, level = 8 },
 
   -- Contact height (m) by depth: early / on time / fully stretched (interpolated by stretch).
   contactHeight = {
