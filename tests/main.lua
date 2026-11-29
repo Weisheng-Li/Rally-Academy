@@ -3,7 +3,7 @@
 -- t:near(actual, expected, tol, msg)  t:ok(cond, msg)
 package.path = "./?.lua;" .. package.path
 
-local FILES = { "tests.test_body", "tests.test_figure", "tests.test_momentum", "tests.test_skid", "tests.test_animator", "tests.test_serve", "tests.test_heart", "tests.test_training", "tests.test_career", "tests.test_emblem", "tests.test_shots_net", "tests.test_rooms", "tests.test_athlete_page", "tests.test_contact", "tests.test_smash_rules", "tests.test_reach_drawn", "tests.test_target_groups" }
+local FILES = { "tests.test_body", "tests.test_figure", "tests.test_momentum", "tests.test_skid", "tests.test_animator", "tests.test_serve", "tests.test_heart", "tests.test_training", "tests.test_career", "tests.test_emblem", "tests.test_shots_net", "tests.test_rooms", "tests.test_athlete_page", "tests.test_contact", "tests.test_smash_rules", "tests.test_reach_drawn", "tests.test_target_groups", "tests.test_net_play" }
 
 local T = {}
 T.__index = T

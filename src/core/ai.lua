@@ -35,7 +35,7 @@ AI.CENTER_PULL = 0.002  -- cost per m^2 away from the centre
 
 -- Recovery candidates: a grid around the centre of the half.
 AI.GRID_X = { -1.4, -1.0, -0.6, -0.3, 0, 0.3, 0.6, 1.0, 1.4 }
-AI.GRID_Y = { -1.2, -0.8, -0.4, 0, 0.4, 0.8 }
+AI.GRID_Y = { -0.8, -0.4, 0, 0.4, 0.8, 1.2, 1.6 }   -- m toward the net (+) or back (-) from base
 
 -- Where `hitter` really is at time tc after its hit, heading for `spot` after `pause` s.
 local function stateAt(hitter, spot, pause, tc)
@@ -66,7 +66,7 @@ function AI.replyQuality(player, rr, incoming)
                 momentum = m, maxSpeed = player:maxLaunchSpeed() }
   local best = 0
   for _, z in ipairs(Court.ZONES) do
-    local ev = Shots.evaluate(ctx, Court.zonePos(z, -player.side), Shots.shotFor(rr.hh, z.depth, player.stats, a))
+    local ev = Shots.evaluate(ctx, Court.zonePos(z, -player.side), Shots.shotFor(rr.hh, z.depth, player.stats, a, pt))
     if ev.available and ev.success > best then best = ev.success end
   end
   player._replyCache[key] = best
@@ -104,7 +104,7 @@ function AI.readSpot(rally, d, o, brain)
   local best, bestCost
   for _, gx in ipairs(AI.GRID_X) do
     for _, gy in ipairs(AI.GRID_Y) do
-      local spot = Court.clampToHalf({ x = base.x + gx, y = base.y + gy }, hitter.side)
+      local spot = Court.clampToHalf({ x = base.x + gx, y = base.y - hitter.side * gy }, hitter.side)
       probe.pos, probe.delay, probe.momentum = stateAt(hitter, spot, pause, r.tc)
       local ws, dmg, total, cost = {}, {}, 0, 0
       for i, op in ipairs(opts) do

@@ -12,11 +12,14 @@ return {
     drive       = { name = "Drive",       skill = "drive", spec = { kind = "speed" },
                     power = { share = 0.5, clearance = 0.25, tight = true, maxY = 6.3, minSpeed = 8 } },
     block       = { name = "Block",       skill = "drop",  spec = { kind = "net", clearance = 0.20 } },
-    lift        = { name = "Lift",        skill = "lift",  spec = { kind = "apex", apex = 4.5 } },
+    lift        = { name = "Lift",        skill = "lift",  spec = { kind = "apex", apex = 4.5 }, shortens = true },
     push        = { name = "Push",        skill = "drive", spec = { kind = "net", clearance = 0.35 } },   -- unused for now (tape-height push; tools/bench)
     flat_lift   = { name = "Flat lift",   skill = "lift",  spec = { kind = "speed" },
                     power = { share = 0.5, clearance = 0.25, tight = true, maxY = 6.3, minSpeed = 18 } },
     net         = { name = "Net shot",    skill = "net",   spec = { kind = "net", clearance = 0.12 } },
+    tight_net   = { name = "Tight net",   skill = "net",   spec = { kind = "net", clearance = 0.30 } },
+    net_kill    = { name = "Net kill",    skill = "net",   spec = { kind = "speed" },
+                    power = { share = 0.55, clearance = 0.03, maxY = 4.5, minSpeed = 20 } },
     short_serve = { name = "Short serve", skill = "net",   spec = { kind = "net", clearance = 0.15 }, serve = true },
     long_serve  = { name = "High serve",  skill = "lift",  spec = { kind = "apex", apex = 6.0 }, serve = true },
   },
@@ -34,6 +37,13 @@ return {
   -- `level`, `shot` replaces the matrix shot (unless he is stretched). None for now: a default
   -- punch clear lost points in the sim (intercepted in mid-court; it is a deception shot).
   upgrades = {},
+  -- Net kill: met within `within` m of the net and at least `above` m over the tape, the front
+  -- target is a kill (fast and down; only if one fits physically, see types.net_kill.power).
+  netKill = { within = 1.0, above = 0.05 },
+  -- Tight net (a choice next to the net shot, from net technique `level`): lands `y` m past the
+  -- net, peaking higher over the tape (types.tight_net) and dropping almost straight down. The
+  -- gamble: an opponent already at the net kills it; anyone else digs it out and lifts short.
+  tightNet = { y = 0.35, level = 8 },
 
   -- Contact height (m) by depth: early / on time / fully stretched (interpolated by stretch).
   contactHeight = {
@@ -87,6 +97,10 @@ return {
   lowestContact = 0.2,       -- m: a shot meets where it passes him (smash defence) no lower than this
   earlySlack = 0.30,         -- arrive this many seconds before the shuttle = early
   highContactStep = 0.1,     -- m: early, he takes it at the highest of these steps he can reach in time
+  -- A lift too close to the net to reach the back (types[..].shortens): landings `step` m
+  -- shorter (down to minY m past the net), peaks from the usual apex up to maxApex in
+  -- apexStep m steps; the deepest that passes the tape by `clearance` m within his power.
+  shortLift = { step = 0.3, minY = 1.8, maxApex = 10, apexStep = 0.75, clearance = 0.10 },
   -- Shots hit at a set pace (types[..].power: share of max speed, clearance over the tape
   -- (tight: scaled by technique like net shots), maxY = deepest landing (smash: just inside the
   -- far doubles long service line), minSpeed). Too steep to clear: aimed deeper in `step` m

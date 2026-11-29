@@ -102,7 +102,13 @@ function Rally:_buildOptions(d)
     add("long_serve", "Long", { x = rx * 1.0, y = rs * 6.0 }, "long_serve", court)
   else
     for _, z in ipairs(Court.ZONES) do
-      add(z.id, z.label, aim(Court.zonePos(z, recv.side)), Shots.shotFor(d.h0, z.depth, hitter.stats, d.contact), nil)
+      local shot = Shots.shotFor(d.h0, z.depth, hitter.stats, d.contact, d.from)
+      add(z.id, z.label, aim(Court.zonePos(z, recv.side)), shot, nil)
+      -- tight net: a second front target right at the net (no aim margin: that would push it deep)
+      local TN = Shots.data.tightNet
+      if shot == "net" and (hitter.stats.net or 0) >= TN.level then
+        add(z.id .. "_tight", "Tight " .. z.label:lower(), { x = z.lr * Court.ZONE_X, y = recv.side * TN.y }, "tight_net", nil)
+      end
     end
   end
   return options

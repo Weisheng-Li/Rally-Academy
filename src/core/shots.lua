@@ -22,9 +22,14 @@ end
 -- Shot type for a contact at height h aimed at a zone of depth toDepth.
 function Shots.typeFor(h, toDepth) return Data.matrix[Shots.bandOf(h)][toDepth] end
 
--- The shot he plays: typeFor, upgraded (Data.upgrades) when his technique allows and he is
--- not stretched. stats / contact optional.
-function Shots.shotFor(h, toDepth, stats, contact)
+-- The shot he plays: typeFor, a net kill to the front when he meets it close to the net and
+-- above the tape (Data.netKill), upgraded (Data.upgrades) when his technique allows and he is
+-- not stretched. stats / contact / from (ground contact point) optional.
+function Shots.shotFor(h, toDepth, stats, contact, from)
+  local K = Data.netKill
+  if toDepth == "front" and from and math.abs(from.y) <= K.within and h >= Traj.config.netHeight + K.above then
+    return "net_kill"
+  end
   local id = Shots.typeFor(h, toDepth)
   local up = Data.upgrades[id]
   if up and stats and (stats[up.skill] or 0) >= up.level and not (contact and contact.state == "stretched") then
@@ -227,6 +232,37 @@ function Shots.evaluate(ctx, target, shotId)
       v < top - 1e-6 and string.format("%d of %d m/s (net)", v, math.floor(top + 0.5)) or string.format("%d m/s", math.floor(v + 0.5)), nil)
   else
     sol = Traj.solve(h0, dist, netS, spec)
+    if def.shortens and spec.kind == "apex" and (not sol or not sol.clears or sol.speed > maxV + 1e-6) then
+      -- From close to the net a lift has to go up steeply to get over the tape, and then it
+      -- can't reach the back (Data.shortLift): he lifts higher and the landing comes shorter,
+      -- the deepest that clears the tape with room and that his power allows.
+      local SL = Data.shortLift
+      local sgn = target.y < 0 and -1 or 1
+      local best
+      local y = math.abs(target.y) - SL.step
+      while y >= SL.minY - 1e-9 and not best do
+        local tg = { x = target.x, y = sgn * y }
+        local ddx, ddy = tg.x - from.x, tg.y - from.y
+        local dd = math.sqrt(ddx * ddx + ddy * ddy)
+        local ns = -from.y / (ddy / dd)
+        local apex = spec.apex
+        while apex <= SL.maxApex + 1e-9 do
+          local s = Traj.solve(h0, dd, ns, { kind = "apex", apex = apex })
+          if s and s.clears and (s.netH or 0) - Traj.config.netHeight >= SL.clearance and s.speed <= maxV + 1e-6 then
+            best = { sol = s, tg = tg, dist = dd, ux = ddx / dd, uy = ddy / dd, netS = ns, apex = apex }
+            break
+          end
+          apex = apex + SL.apexStep
+        end
+        y = y - SL.step
+      end
+      if best then
+        sol, target, dist, ux, uy, netS = best.sol, best.tg, best.dist, best.ux, best.uy, best.netS
+        spec = { kind = "apex", apex = best.apex }
+        base.distance = dist
+        factor("Too close to the net to lift deep", string.format("lands %.1f m deep", math.abs(target.y)), "bad")
+      end
+    end
     if not sol then return unavailable("No way to play this from here") end
     if not sol.clears then return unavailable("Can't clear the net from here") end
     if sol.speed > maxV + 1e-6 then
