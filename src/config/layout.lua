@@ -30,6 +30,7 @@ return {
     bubbleHeight = 2.4,   -- meters above the ground (before heightScale)
     bubbleW = 30, bubbleH = 13,
     bubbleOffsetX = 14,   -- push bubbles outward so the pins look like the sketch
+    bubbleGap = 2,        -- px kept between bubbles of targets that land close together
   },
 
   -- Title / level picker: your level on the left, the opponent's on the right, stats between.

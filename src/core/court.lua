@@ -10,7 +10,7 @@ local Court = {
   NET_HEIGHT = 1.55,
   NET_DEPTH = 0.76,          -- net cloth hangs from the tape down this far
   ZONE_X = 1.85,
-  DEPTH_Y = { front = 1.5, mid = 3.6, back = 5.8 },
+  DEPTH_Y = { front = 1.5, mid = 3.6, back = 6.2 },  -- back: clears and lifts go to the baseline; a smash stops at the doubles long service line
   BASE_Y = 3.6,
 }
 

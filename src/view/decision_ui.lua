@@ -27,21 +27,45 @@ function DecisionUI:reset()
 end
 
 -- Screen geometry for an option's ground ring and floating bubble.
-function DecisionUI:geom(o)
-  local cam = self.cam
+local function rawGeom(cam, o)
   local gx, gy, s = cam:project(o.pos.x, o.pos.y, 0)
   local bx, by = cam:project(o.pos.x, o.pos.y, T.bubbleHeight)
   bx = bx + (o.pos.x >= 0 and 1 or -1) * T.bubbleOffsetX
-  return {
-    gx = gx, gy = gy, s = s,
-    bx = math.floor(bx - T.bubbleW / 2), by = math.floor(by - T.bubbleH / 2),
-    px = bx, py = by,
-  }
+  return { gx = gx, gy = gy, s = s, bx = math.floor(bx - T.bubbleW / 2), by = math.floor(by - T.bubbleH / 2), px = bx }
+end
+
+-- Targets that land close together (a smash just short of a clear) would stack their bubbles:
+-- the one further up the screen is lifted until there is T.bubbleGap px between them.
+local function spread(cam, options)
+  local list = {}
+  for _, o in ipairs(options) do list[#list + 1] = { o = o, g = rawGeom(cam, o) } end
+  table.sort(list, function(a, b) return a.g.by > b.g.by end)   -- lowest on screen first
+  local lift = {}
+  for i, a in ipairs(list) do
+    lift[a.o] = 0
+    for j = 1, i - 1 do
+      local b = list[j]
+      local bTop = b.g.by - lift[b.o]
+      if math.abs(a.g.bx - b.g.bx) < T.bubbleW + T.bubbleGap and a.g.by - lift[a.o] > bTop - T.bubbleH - T.bubbleGap then
+        lift[a.o] = a.g.by - (bTop - T.bubbleH - T.bubbleGap)
+      end
+    end
+  end
+  return lift
+end
+
+-- options: all the bubbles on screen (so close ones are spread apart)
+function DecisionUI:geom(o, options)
+  if options ~= self._spreadOf then self._spreadOf, self._lift = options, options and spread(self.cam, options) or {} end
+  local g = rawGeom(self.cam, o)
+  g.by = g.by - ((self._lift or {})[o] or 0)
+  g.py = g.by + T.bubbleH / 2
+  return g
 end
 
 function DecisionUI:_hitTest(rally, mx, my)
   for i, o in ipairs(rally.decision.options) do
-    local g = self:geom(o)
+    local g = self:geom(o, rally.decision.options)
     if mx >= g.bx and mx <= g.bx + T.bubbleW and my >= g.by and my <= g.by + T.bubbleH then return i end
     local rx, ry = T.ringRadius * g.s * 1.3, T.ringRadius * g.s * 0.6
     local dx, dy = (mx - g.gx) / rx, (my - g.gy) / ry
@@ -205,7 +229,7 @@ function DecisionUI:drawOverlay(rally)
   if focus and not focus.disabled then self:_drawPath(focus) end
 
   for i, o in ipairs(d.options) do
-    local g = self:geom(o)
+    local g = self:geom(o, d.options)
     local col = o.disabled and C.disabled or Draw.successColor(o.eval.success)
     local active = (i == self.hover and self.mode == "target") or i == self.selected
     local dim = self.mode == "recovery" and i ~= self.selected
