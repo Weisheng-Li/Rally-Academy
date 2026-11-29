@@ -3,12 +3,19 @@
 --     before the far doubles long service line, with room over the tape.
 --   * He would rather aim deeper than slow down: full power whenever a landing in court allows it.
 --   * An elite player's prepared smash rarely misses.
+--   * Elite vs elite, smasher on the left, defender at base a little left of the centre line:
+--     a full smash from the baseline is no threat (80-90% come back); from mid-back court
+--     (before the doubles long service line) about half come back, at a huge stretch.
 -- The thresholds below are the rules themselves, so they are written here, not read from data.
 local Shots = require("src.core.shots")
 local Court = require("src.core.court")
 local Curve = require("src.core.curve")
 local S = require("src.data.stats")
 local Body = require("src.core.body")
+local Athlete = require("src.core.athlete")
+local Athletes = require("src.data.athletes")
+local Rally = require("src.core.rally")
+local AI = require("src.core.ai")
 
 local MID = Court.LENGTH / 2                 -- 3.35 m: mid-court
 local DSL = Court.LONG_SERVICE_DOUBLES       -- 5.94 m: doubles long service line
@@ -94,5 +101,38 @@ return {
     end
     local ev = smash(10, { x = 1.2, y = 3.0 }, { x = 1.2, y = -3.6 })   -- early, from mid-court
     t:ok(ev.success >= 0.9, string.format("from mid-court: %.0f%% in (net %.0f%%)", ev.success * 100, (ev.pNet or 0) * 100))
+  end,
+
+  ["elite smash defence: from the baseline no threat, from mid-back half come back at a huge stretch"] = function(t)
+    local function defend(fromY)
+      local seed = 12345
+      local function rng() seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 end
+      local hitter = Athlete.new(Athletes.level(6, "H"), -1)
+      local from = { x = -1.8, y = -fromY }
+      local ctx = { stats = hitter.stats, from = from, h0 = Shots.contactCeiling(hitter.stats),
+                    contact = { state = "ontime" }, momentum = 0, maxSpeed = hitter:maxLaunchSpeed() }
+      local ev = Shots.evaluate(ctx, { x = -1.85, y = 3.6 }, "smash")   -- straight
+      local n, back, stretch, reached = 0, 0, 0, 0
+      for _ = 1, 200 do
+        local res = Shots.execute(ctx, ev, rng)
+        if res.outcome == "in" then
+          n = n + 1
+          local d = Athlete.new(Athletes.level(6, "D"), 1)
+          d.pos = { x = -0.3, y = Court.BASE_Y }
+          local r = Rally.receive(d, res.path, res.dt, res.landing, res.time)
+          if r.outcome == "return" then
+            reached = reached + 1
+            stretch = stretch + (r.a2.stretch or 0)
+            back = back + AI.replyQuality(d, r, "smash")
+          end
+        end
+      end
+      return back / n, stretch / math.max(1, reached)
+    end
+    local p = defend(6.5)
+    t:ok(p >= 0.75 and p <= 0.95, string.format("from the baseline: %.0f%% come back", p * 100))
+    local q, s = defend(5.0)
+    t:ok(q >= 0.35 and q <= 0.65, string.format("from mid-back: %.0f%% come back", q * 100))
+    t:ok(s >= 0.6, string.format("from mid-back: mean stretch %.2f", s))
   end,
 }

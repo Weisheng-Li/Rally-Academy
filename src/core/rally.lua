@@ -163,25 +163,58 @@ end
 -- How `recv` gets to a shuttle flying along `path` (points spaced dt) that would land at
 -- `landing` after `time` s. Pure: moves nobody (commit applies it; the AI uses it to predict).
 -- Returns { outcome = "winner"|"return", a = first arrival, a2, pt, tc, hh, speedMul, momentum }
+-- Meet a flat, fast shot (a smash, a drive) where it passes him: the point on his side of the
+-- net, between Shots.data.lowestContact and his overhead ceiling, that he reaches least
+-- stretched and, among those, with the least movement. nil if he reaches none.
+local function intercept(recv, path, dt, E)
+  local lo, hi = Shots.data.lowestContact, Shots.contactCeiling(recv.stats)
+  local best
+  for i = 2, #path do
+    local p = path[i]
+    if p.y * recv.side > 0 and p.h >= lo and p.h <= hi then
+      local a = recv:arrival(p, (i - 1) * dt, E)
+      if a.state ~= "winner" then
+        local mx, my = a.bodyDest.x - recv.pos.x, a.bodyDest.y - recv.pos.y
+        local cost = (a.stretch or 0) * 10 + math.sqrt(mx * mx + my * my)
+        if not best or cost < best.cost then
+          best = { pt = { x = p.x, y = p.y }, tc = (i - 1) * dt, hh = p.h, a = a, cost = cost }
+        end
+      end
+    end
+  end
+  return best
+end
+
 function Rally.receive(recv, path, dt, landing, time)
   local E = Shots.data.earlySlack
+  -- Usual case: he meets it where it comes down to the contact height for where it lands.
+  -- That height can be passed before the shuttle is even on his side (a smash to the back is
+  -- under 2.6 m off the racket), or be out of reach; then he meets it where it passes him.
   local a = recv:arrival(landing, time, E)
-  if a.state == "winner" then return { outcome = "winner", a = a } end
-  -- where (and when) the shuttle is at the receiver's contact height
   local depth = Court.depthOf(landing)
   local pt, tc, hh = Shots.contactOnPath(path, dt, Shots.contactHeight(depth, a, recv.stats))
   local a2 = recv:arrival(pt, tc, E)
-  if a2.state == "winner" then
+  if a2.state == "winner" or pt.y * recv.side <= 0 then
     -- too slow for a high contact: let it drop to the lowest reachable contact
     pt, tc, hh = Shots.contactOnPath(path, dt, Shots.contactHeight(depth, { state = "stretched", stretch = 1 }, recv.stats))
     a2 = recv:arrival(pt, tc, E)
   end
-  if a2.state == "winner" then return { outcome = "winner", a = a2 } end
-  hh = Shots.contactHeight(Court.depthOf(pt), a2, recv.stats)
+  local usual = a2.state ~= "winner" and pt.y * recv.side > 0
+  local passing
+  if not usual or a2.state == "stretched" then
+    local ic = intercept(recv, path, dt, E)
+    if ic and (not usual or (ic.a.stretch or 0) < (a2.stretch or 0) - 1e-9) then
+      pt, tc, hh, a2, passing = ic.pt, ic.tc, ic.hh, ic.a, true
+    end
+  end
+  if not usual and not passing then
+    return { outcome = "winner", a = a2.state == "winner" and a2 or a }
+  end
+  if not passing then hh = Shots.contactHeight(Court.depthOf(pt), a2, recv.stats) end
   -- early: he doesn't wait for it to drop to the usual height, he takes it as high as he can
   -- reach in time (capped by his overhead technique). A flat shot never gets that high on his
   -- side, so it is still met where it comes.
-  if a2.state == "early" then
+  if a2.state == "early" and not passing then
     local step = Shots.data.highContactStep
     local h = math.floor(Shots.contactCeiling(recv.stats) / step) * step
     while h > hh + 1e-6 do

@@ -73,6 +73,7 @@ return {
   serveEase = 0.35,
   incomingMul = { smash = 1.25, drive = 1.10 },     -- returning fast shots is harder
 
+  lowestContact = 0.2,       -- m: a shot meets where it passes him (smash defence) no lower than this
   earlySlack = 0.30,         -- arrive this many seconds before the shuttle = early
   highContactStep = 0.1,     -- m: early, he takes it at the highest of these steps he can reach in time
   smashSpeedStep = 2.0,      -- m/s steps when slowing a smash down to clear the net
