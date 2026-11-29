@@ -25,6 +25,21 @@ local function run(a, anim, time)
 end
 
 return {
+  ["while still reacting to a far shot he doesn't reach for it yet: no jump toward the contact"] = function(t)
+    local a, anim = athlete(), Animator.new(1)
+    anim:update(a, 1 / 60, cam)
+    -- a high serve to the back: contact 2.5 m behind him, he waits out his reaction first
+    a:moveTo({ x = 0.5, y = 6.1 }, 0.3)
+    a.pose = { state = "ontime", x = 0.95, y = 6.3, h = 2.4 }
+    for _ = 1, 10 do
+      a:update(1 / 60); anim:update(a, 1 / 60, cam)
+      local st = anim:stance(a, cam)
+      local dx, dy = st.cog.x - a.pos.x, st.cog.y - a.pos.y
+      t:ok(math.sqrt(dx * dx + dy * dy) < 0.05, string.format("drawn %.2f m from where he is", math.sqrt(dx * dx + dy * dy)))
+      t:ok((anim.aimW or 0) < 0.05 and anim.lunge < 0.05, "not reaching or lunging yet")
+    end
+  end,
+
   ["gait: shuffle sideways, run forward/back and on long moves"] = function(t)
     local from = { x = 0, y = 3.6 }
     t:ok(Animator.gaitFor(cam, from, 1, 0, 1.0) == "shuffle", "short sideways = shuffle")

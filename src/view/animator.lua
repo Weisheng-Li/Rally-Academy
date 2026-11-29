@@ -124,7 +124,7 @@ function Animator:update(a, dt, cam)
     else self.kind = nil end
     if self.kind then
       local target = 1
-      if moving then target = math.max(0, math.min(1, 1 - dist(pos, a.dest) / A.lunge.start)) end
+      if a.dest then target = math.max(0, math.min(1, 1 - dist(pos, a.dest) / A.lunge.start)) end   -- still to go (also while reacting)
       self.lunge = math.max(self.lunge, smooth(target))
     else
       self.lunge = 0
@@ -134,7 +134,7 @@ function Animator:update(a, dt, cam)
     if pose.x then
       self.contact = { x = pose.x, y = pose.y, h = pose.h }
       local target = 1
-      if moving then target = math.max(0, math.min(1, 1 - dist(pos, a.dest) / A.lunge.start)) end
+      if a.dest then target = math.max(0, math.min(1, 1 - dist(pos, a.dest) / A.lunge.start)) end   -- still to go (also while reacting)
       self.aimW = math.max(self.aimW or 0, smooth(target))
     else
       self.contact, self.aimW = nil, 0
