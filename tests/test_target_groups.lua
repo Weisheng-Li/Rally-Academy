@@ -23,10 +23,11 @@ return {
     t:ok(by[1].spread > 0.2 and by[1].spread < 0.3, "ring grows to cover both")
   end,
 
-  ["a shot that can't be played is in the ring but not in the range"] = function(t)
-    local options = { opt(-1.85, -6.2, 0.96), opt(-1.85, -5.8, 0, "Too low to smash") }
+  ["a shot that can't be played gets no ring (unless none can)"] = function(t)
+    local options = { opt(-1.85, -6.2, 0.96), opt(-1.85, -3.6, 0, "Can't smash over the net"), opt(1.85, -3.6, 0, "x") }
     local groups, by = Groups.build(options, 1.0)
-    t:ok(#groups == 1 and #by[1].playable == 1, "one ring, one playable shot")
+    t:ok(#groups == 1 and #by[1].members == 1, "only the playable shot has a ring")
+    t:ok(by[2] == nil and by[3] == nil, "unplayable shots: no ring")
     t:ok(Groups.label(by[1]) == "96%", "label " .. Groups.label(by[1]))
     local none = Groups.build({ opt(0, -3, 0, "x") }, 1.0)
     t:ok(Groups.label(none[1]) == "--", "nothing playable")

@@ -12,7 +12,11 @@ local function dist(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) en
 -- and byOption[i] = the group of option i.
 function G.build(options, merge)
   local groups, byOption = {}, {}
+  -- a shot that can't be played gets no ring (unless none can: then they show as "--")
+  local any = false
+  for _, o in ipairs(options) do if not o.disabled then any = true end end
   for i, o in ipairs(options) do
+    if any and o.disabled then goto skip end
     local home
     for _, g in ipairs(groups) do
       for _, j in ipairs(g.members) do
@@ -24,6 +28,7 @@ function G.build(options, merge)
     if home then home.members[#home.members + 1] = i
     else home = { members = { i } }; groups[#groups + 1] = home end
     byOption[i] = home
+    ::skip::
   end
   for _, g in ipairs(groups) do
     local cx, cy = 0, 0
