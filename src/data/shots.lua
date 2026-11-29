@@ -13,7 +13,9 @@ return {
                     power = { share = 0.5, clearance = 0.25, tight = true, maxY = 6.3, minSpeed = 8 } },
     block       = { name = "Block",       skill = "drop",  spec = { kind = "net", clearance = 0.20 } },
     lift        = { name = "Lift",        skill = "lift",  spec = { kind = "apex", apex = 4.5 } },
-    push        = { name = "Push",        skill = "drive", spec = { kind = "net", clearance = 0.35 } },
+    push        = { name = "Push",        skill = "drive", spec = { kind = "net", clearance = 0.35 } },   -- unused for now (tape-height push; tools/bench)
+    flat_lift   = { name = "Flat lift",   skill = "lift",  spec = { kind = "speed" },
+                    power = { share = 0.5, clearance = 0.25, tight = true, maxY = 6.3, minSpeed = 18 } },
     net         = { name = "Net shot",    skill = "net",   spec = { kind = "net", clearance = 0.12 } },
     short_serve = { name = "Short serve", skill = "net",   spec = { kind = "net", clearance = 0.15 }, serve = true },
     long_serve  = { name = "High serve",  skill = "lift",  spec = { kind = "apex", apex = 6.0 }, serve = true },
@@ -25,7 +27,7 @@ return {
   matrix = {
     overhead = { back = "clear",      mid = "smash", front = "drop" },
     middle   = { back = "push_clear", mid = "drive", front = "block" },
-    low      = { back = "lift",       mid = "push",  front = "net" },
+    low      = { back = "lift",       mid = "flat_lift", front = "net" },
   },
   bands = { overhead = 1.6, low = 1.1 },   -- overhead at or above, low below; middle between
 

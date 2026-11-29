@@ -161,4 +161,24 @@ return {
       t:ok(reach(drive, 3.6) < reach(clear, 3.6), tag .. ": gets there before a clear")
     end
   end,
+
+  ["from below the tape the mid-court option is a fast flat lift, not a soft push"] = function(t)
+    local st = stats(10)
+    t:ok(Shots.typeFor(0.9, "mid") == "flat_lift", "low contact, mid-court target = flat lift")
+    local function reach(ev, depth)
+      for i = 2, #ev.path do if ev.path[i].y <= -depth then return (i - 1) * require("src.core.trajectory").config.dt end end
+      return math.huge
+    end
+    for _, c in ipairs({ { 0.9, 1.8 }, { 1.05, 3.0 } }) do
+      local ctx = { stats = st, from = { x = -1.6, y = c[2] }, h0 = c[1], contact = { state = "ontime" }, momentum = 0,
+                    maxSpeed = Curve.at(S.power, 10) }
+      local flat = Shots.evaluate(ctx, { x = -1.85, y = -3.6 }, "flat_lift")
+      local high = Shots.evaluate(ctx, { x = -1.85, y = -6.2 }, "lift")
+      local tag = string.format("contact %.2f m, %.1f m from the net", c[1], c[2])
+      t:ok(flat.available and flat.success >= 0.9, tag .. string.format(": %.0f%% in", (flat.success or 0) * 100))
+      t:ok(reach(flat, 3.6) <= 0.6, string.format("%s: far mid-court after %.2f s", tag, reach(flat, 3.6)))
+      t:ok(flat.flight < high.flight * 0.75, string.format("%s: down in %.2f s, a high lift %.2f s", tag, flat.flight, high.flight))
+      t:ok(math.abs(flat.target.y) <= Court.LENGTH, tag .. ": lands in court")
+    end
+  end,
 }
