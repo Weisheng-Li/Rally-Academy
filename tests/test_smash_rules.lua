@@ -182,4 +182,30 @@ return {
     end
   end,
 
+
+  ["nobody returns a full smash standing on the service line: you need mid-court or deeper"] = function(t)
+    local function back(defY)
+      local seed = 4242
+      local function rng() seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 end
+      local hitter = Athlete.new(Athletes.level(6, "H"), -1)
+      local ctx = { stats = hitter.stats, from = { x = -1.8, y = -5.9 }, h0 = Shots.contactCeiling(hitter.stats),
+                    contact = { state = "ontime" }, momentum = 0, maxSpeed = hitter:maxLaunchSpeed() }
+      local ev = Shots.evaluate(ctx, { x = -1.85, y = 3.6 }, "smash")
+      local n, ok = 0, 0
+      for _ = 1, 100 do
+        local res = Shots.execute(ctx, ev, rng)
+        if res.outcome == "in" then
+          n = n + 1
+          local d = Athlete.new(Athletes.level(6, "D"), 1)
+          d.pos = { x = -0.3, y = defY }
+          if Rally.receive(d, res.path, res.dt, res.landing, res.time).outcome == "return" then ok = ok + 1 end
+        end
+      end
+      return ok / n
+    end
+    local short = back(Court.SHORT_SERVICE + 0.1)
+    t:ok(short <= 0.2, string.format("from the service line he reaches %.0f%% (rarely worth the risk)", short * 100))
+    local mid = back(Court.BASE_Y)
+    t:ok(mid >= 0.5, string.format("from mid-court he reaches %.0f%%", mid * 100))
+  end,
 }

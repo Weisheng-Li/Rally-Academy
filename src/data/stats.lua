@@ -9,6 +9,10 @@ return {
   -- lunge: beginners don't lunge; from club level on everyone lunges about the same
   reach = { [1] = 0, [2] = 0.2, [3] = 0.4, [4] = 0.5 },                  -- m extra reach
   reaction = { [1] = 0.45, [3] = 0.35, [5] = 0.25, [7] = 0.17, [10] = 0.08 }, -- s before moving after the opponent hits
+  -- s from seeing the shot to a racket ready to meet it: even standing right where the shuttle
+  -- comes, nobody makes contact sooner than reaction + this after the opponent hits (a smash at
+  -- someone standing on the service line is past him before he can swing)
+  swingPrep = 0.15,
   -- recovery: pause after every hit, and the extra pause after a full lunge
   swingPause = { [1] = 0.45, [3] = 0.35, [5] = 0.25, [7] = 0.2, [10] = 0.12 },  -- s
   stretchPause = { [1] = 1.2, [3] = 0.9, [5] = 0.6, [7] = 0.4, [10] = 0.2 },    -- s

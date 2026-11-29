@@ -183,10 +183,14 @@ function Athlete:arrival(p, time, earlySlack)
   local dx, dy = spot.x - self.pos.x, spot.y - self.pos.y
   local dist = math.sqrt(dx * dx + dy * dy)
   local function partway(frac)           -- body position part of the way to the hitting spot
-    if dist < 1e-6 or frac >= 1 then return spot end
+    if dist < 1e-6 or frac >= 1 then return frac <= 0 and { x = self.pos.x, y = self.pos.y } or spot end
     return { x = self.pos.x + dx * frac, y = self.pos.y + dy * frac }
   end
 
+  -- too soon to see it and get the racket ready, however close it comes (S.swingPrep)
+  if time < delay + S.swingPrep then
+    return { state = "winner", slack = time - delay - S.swingPrep, stretch = 1, bodyDest = partway(0), delay = delay }
+  end
   if travel >= need then
     local slack = avail - self:timeToCover(tx, ty, need)
     return { state = slack >= earlySlack and "early" or "ontime", slack = slack, stretch = 0,
