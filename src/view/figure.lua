@@ -43,8 +43,11 @@ function Figure.racket(sx, sy, k, right, h, angle)
     ang = ang or a
   end
   ang = ang or math.rad(Body.READY_ANGLE)
-  local gx, gy = sx, sy - lift * k
-  local ux, uy = right * math.cos(ang), -math.sin(ang)
+  return Figure.racketAlong(sx, sy, sx, sy - lift * k, right * math.cos(ang), -math.sin(ang), k)
+end
+
+-- Racket drawn from the hand at (gx, gy) along the screen unit vector (ux, uy). sx, sy = shoulder.
+function Figure.racketAlong(sx, sy, gx, gy, ux, uy, k)
   local L = Body.RACKET_LENGTH * k
   local headLen = Body.RACKET_HEAD * k
   local tx, ty = gx + ux * L, gy + uy * L
@@ -55,6 +58,34 @@ function Figure.racket(sx, sy, k, right, h, angle)
     headCX = (tx + hx) / 2, headCY = (ty + hy) / 2, headAngle = math.atan2(uy, ux),
     headLen = headLen, headWidth = Body.RACKET_HEAD_WIDTH * k, racketLen = L,
   }
+end
+
+-- Reaching for a contact at screen point (cx, cy), weight w (0 = the usual height-only racket,
+-- 1 = fully reaching): the racket goes on the side of the body the shuttle is on (forehand or
+-- backhand) and points at it, and the hand floats out toward it (up to Body.ARM_LENGTH; no arm
+-- is drawn) until the head centre meets it. shX, shY = middle of the shoulders, (nx, ny) =
+-- across the torso (screen right when upright), hw = half the body width (px).
+function Figure.aimedRacket(shX, shY, nx, ny, hw, k, side, h, angle, cx, cy, w)
+  local dx = cx - shX
+  local hand = math.abs(dx) > hw * 0.25 and (dx > 0 and 1 or -1) * (nx >= 0 and 1 or -1) or side
+  local sx, sy = shX + nx * hw * hand, shY + ny * hw * hand
+  local base = Figure.racket(sx, sy, k, hand, h, angle)
+  if w <= 0 then return base, hand end
+  local vx, vy = cx - sx, cy - sy
+  local d = math.sqrt(vx * vx + vy * vy)
+  if d < 1e-6 then return base, hand end
+  local ax, ay = vx / d, vy / d
+  local bx, by = base.tipX - base.gripX, base.tipY - base.gripY
+  local bl = math.sqrt(bx * bx + by * by)
+  local ux, uy = bx / bl * (1 - w) + ax * w, by / bl * (1 - w) + ay * w
+  local ul = math.sqrt(ux * ux + uy * uy)
+  if ul < 1e-6 then ux, uy, ul = ax, ay, 1 end
+  ux, uy = ux / ul, uy / ul
+  local headR = (Body.RACKET_LENGTH - Body.RACKET_HEAD / 2) * k
+  local reach = math.max(0, math.min(Body.ARM_LENGTH * k, d - headR))
+  local gx = base.gripX * (1 - w) + (sx + ax * reach) * w
+  local gy = base.gripY * (1 - w) + (sy + ay * reach) * w
+  return Figure.racketAlong(sx, sy, gx, gy, ux, uy, k), hand
 end
 
 Figure.THIGH = Body.HIP_HEIGHT / 2   -- m; thigh = shin, so a straight leg = HIP_HEIGHT
@@ -121,7 +152,9 @@ end
 --   h     racket target height (nil = ready)
 --   frontLift, backLift  foot heights off the floor (m, running swing foot)
 --   runKnees  true = both knees bend forward (running)
---   racketAngle  explicit racket angle (rad, overrides h; serve swing) }
+--   racketAngle  explicit racket angle (rad, overrides h; serve swing)
+--   contact, aimW  world point {x, y, h} he is reaching for and how far (0..1): the racket
+--                  goes forehand or backhand and points at it (Figure.aimedRacket) }
 function Figure.stance(cam, st, side)
   local k = Figure.scale(cam, st.cog.x, st.cog.y)
   local bodyW = Body.WIDTH * k
@@ -188,7 +221,14 @@ function Figure.stance(cam, st, side)
   local hw = bodyW / 2
   local headR = (Body.HEIGHT - Body.SHOULDER_HEIGHT) * k / 2
   local right = side
-  local f = Figure.racket(shX + nx * hw * right, shY + ny * hw * right, k, right, st.h, st.racketAngle)
+  local f
+  if st.contact and (st.aimW or 0) > 0 then
+    local c = st.contact
+    local cx, cy = cam:project(c.x, c.y, c.h)
+    f, right = Figure.aimedRacket(shX, shY, nx, ny, hw, k, side, st.h, st.racketAngle, cx, cy, st.aimW)
+  else
+    f = Figure.racket(shX + nx * hw * right, shY + ny * hw * right, k, right, st.h, st.racketAngle)
+  end
   f.k, f.bodyW, f.bodyH = k, bodyW, Body.HEIGHT * k
   f.right = right
   f.groundX, f.groundY = gx, gy

@@ -105,7 +105,7 @@ function Animator:update(a, dt, cam)
   local pose = a.pose
   if pose and pose.state == "serve" then
     self.serveToss, self.serveFollow = pose.toss or 0, nil
-    self.lunge, self.kind, self.h = 0, nil, nil
+    self.lunge, self.kind, self.h, self.contact, self.aimW = 0, nil, nil, nil, 0
     self.moving = moving
     return
   end
@@ -130,7 +130,20 @@ function Animator:update(a, dt, cam)
       self.lunge = 0
     end
     self.h = pose.h or (stretched and Body.MIN_REACH) or nil
+    -- reach for the contact point as he gets there (racket aimed, hand out: Figure.aimedRacket)
+    if pose.x then
+      self.contact = { x = pose.x, y = pose.y, h = pose.h }
+      local target = 1
+      if moving then target = math.max(0, math.min(1, 1 - dist(pos, a.dest) / A.lunge.start)) end
+      self.aimW = math.max(self.aimW or 0, smooth(target))
+    else
+      self.contact, self.aimW = nil, 0
+    end
   else
+    if self.contact then
+      self.aimW = math.max(0, (self.aimW or 0) - dt / math.max(0.15, a.delayTotal or 0.25))
+      if self.aimW <= 0 then self.contact = nil end
+    end
     -- after the hit: blend back to standing over the recovery pause
     local pause = math.max(0.15, a.delayTotal or 0.25)
     self.lunge = math.max(0, self.lunge - dt / pause)
@@ -163,9 +176,26 @@ function Animator:stance(a, cam)
   if self.serveToss or self.serveFollow then
     racketAngle = Animator.serveRacket(self.serveToss, self.serveFollow)
   end
-  return { cog = a.pos, dir = self.dir, hipH = hip, front = front, back = back, lean = lean,
+  -- Reaching for a contact: sprites are drawn at about half the court's scale, so arm + racket
+  -- cover only about half the court distance the rules allow him to reach. The rest is drawn
+  -- as the lunge carrying the body toward the shuttle (the game's position is unchanged).
+  local cog = a.pos
+  if self.contact and (self.aimW or 0) > 0 then
+    local c = self.contact
+    local dx, dy = c.x - a.pos.x, c.y - a.pos.y
+    local d = math.sqrt(dx * dx + dy * dy)
+    if d > 1e-6 then
+      local x0 = cam:project(a.pos.x, a.pos.y, 0)
+      local x1 = cam:project(a.pos.x + 1, a.pos.y, 0)
+      local ratio = Figure.scale(cam, a.pos.x, a.pos.y) / math.max(1e-6, math.abs(x1 - x0))
+      local drawn = (Body.WIDTH / 2 + Body.ARM_LENGTH + Body.RACKET_LENGTH - Body.RACKET_HEAD / 2) * ratio
+      local shift = self.aimW * math.max(0, d - drawn)
+      cog = { x = a.pos.x + dx / d * shift, y = a.pos.y + dy / d * shift }
+    end
+  end
+  return { cog = cog, dir = self.dir, hipH = hip, front = front, back = back, lean = lean,
            h = self.h, frontLift = fl, backLift = bl, runKnees = runKnees,
-           racketAngle = racketAngle }, lift
+           racketAngle = racketAngle, contact = self.contact, aimW = self.aimW }, lift
 end
 
 return Animator
