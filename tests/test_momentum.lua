@@ -181,7 +181,7 @@ return {
     local beg = athlete(1)
     local h = Shots.contactHeight("back", ONTIME, beg.stats)
     t:ok(h < Shots.data.types.smash.minContact, "beginner contact below the smash minimum")
-    t:near(Shots.contactHeight("back", ONTIME, athlete(6).stats), Shots.data.contactHeight.back.ontime, 1e-12,
+    t:near(Shots.contactHeight("back", ONTIME, athlete(8).stats), Shots.data.contactHeight.back.ontime, 1e-12,
       "good players hit at the normal height")
   end,
 

@@ -21,8 +21,8 @@ local Body = {
   HIT_BEHIND = 0.20,
   READY_ANGLE = 60,         -- degrees above horizontal when not hitting
   ARM_LENGTH = 0.62,        -- m, shoulder to hand (training demo: holding a bottle, phone, weights)
-  TOP_ANGLE = 75,           -- degrees: the steepest the racket points before the arm reaches up
-  ARM_UP = 0.45,            -- m, how far the hand rises above the shoulder for the highest contact
+  TOP_ANGLE = 82,           -- degrees: the steepest the racket points before the arm reaches up
+  ARM_UP = 0.62,            -- m, how far the hand rises above the shoulder (arm straight up) for the highest contact
 }
 
 Body.HIP_HEIGHT = Body.HEIGHT * 0.42                            -- 0.735 m, leg length when standing
@@ -37,8 +37,8 @@ end
 
 local TOP = math.rad(Body.TOP_ANGLE)
 -- Racket alone, hand at the shoulder: up to here.
-Body.RACKET_TOP = Body.SHOULDER_HEIGHT + Body.RACKET_LENGTH * math.sin(TOP)       -- 2.16 m
-Body.MAX_REACH = Body.RACKET_TOP + Body.ARM_UP                                    -- 2.61 m
+Body.RACKET_TOP = Body.SHOULDER_HEIGHT + Body.RACKET_LENGTH * math.sin(TOP)       -- 2.18 m
+Body.MAX_REACH = Body.RACKET_TOP + Body.ARM_UP                                    -- 2.80 m
 Body.MIN_REACH = Body.SHOULDER_HEIGHT - Body.RACKET_LENGTH                        -- 0.69 m (racket straight down)
 
 -- Body position for contact at ground point p (side: +1 near, -1 far).

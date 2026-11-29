@@ -82,6 +82,7 @@ function Rally:_buildOptions(d)
   local function add(id, label, pos, shotId, court)
     ctx.court = court
     local ev = Shots.evaluate(ctx, pos, shotId)
+    pos = ev.target or pos           -- a smash from far out is aimed deeper
     local o = { id = id, label = label, pos = pos, shotId = shotId, eval = ev, court = court,
                 recoverPause = pause, recoverTime = ev.flight or 0 }
     if not ev.available then

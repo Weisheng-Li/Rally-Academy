@@ -12,8 +12,8 @@ return {
   ["max reach = shoulder + raised hand + racket at its top angle, about a real 1.75 m player's"] = function(t)
     t:near(Body.MAX_REACH, Body.SHOULDER_HEIGHT + Body.ARM_UP + Body.RACKET_LENGTH * math.sin(math.rad(Body.TOP_ANGLE)),
       1e-9, "max reach")
-    t:ok(Body.MAX_REACH > 2.5 and Body.MAX_REACH < 2.7, string.format("max reach %.2f m", Body.MAX_REACH))
-    t:ok(Body.ARM_UP < Body.ARM_LENGTH, "the hand rises less than a whole arm")
+    t:ok(Body.MAX_REACH > 2.7 and Body.MAX_REACH < 2.9, string.format("max reach %.2f m", Body.MAX_REACH))
+    t:ok(Body.ARM_UP <= Body.ARM_LENGTH, "the hand rises no more than a whole arm")
     t:ok(Body.SHOULDER_HEIGHT < Body.HEIGHT, "shoulder below the top of the head")
   end,
 

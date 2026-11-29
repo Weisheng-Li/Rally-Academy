@@ -29,7 +29,7 @@ return {
 
   -- Contact height (m) by depth: early / on time / fully stretched (interpolated by stretch).
   contactHeight = {
-    back  = { early = 2.45, ontime = 2.3, stretched = 1.6 },  -- must stay <= Body.MAX_REACH (2.61 m), see tests
+    back  = { early = 2.8, ontime = 2.6, stretched = 1.7 },   -- must stay <= Body.MAX_REACH (2.80 m), see tests
     mid   = { early = 1.6, ontime = 1.3, stretched = 0.8 },
     front = { early = 1.0, ontime = 0.6, stretched = 0.3 },
   },
@@ -65,7 +65,7 @@ return {
     tightness = { [1] = 2.5, [3] = 1.8, [5] = 1.0, [10] = 0.85 },
     -- highest contact (m) from the overhead technique (mean of clear, drop, smash): beginners
     -- have no overhead, so they let it drop and hit flat or upward (and can't smash, minContact)
-    contactCeiling = { [1] = 1.5, [2] = 1.7, [3] = 1.9, [4] = 2.1, [5] = 2.3, [7] = 2.45, [10] = 2.55 },
+    contactCeiling = { [1] = 1.5, [2] = 1.7, [3] = 1.9, [4] = 2.1, [5] = 2.35, [7] = 2.6, [10] = 2.8 },
   },
   timingMul = { early = 0.85, ontime = 1.0 },   -- stretched: technique.late
   -- serves: your own toss, no movement, no incoming shot -> much steadier than a rally shot
@@ -76,6 +76,10 @@ return {
   earlySlack = 0.30,         -- arrive this many seconds before the shuttle = early
   highContactStep = 0.1,     -- m: early, he takes it at the highest of these steps he can reach in time
   smashSpeedStep = 2.0,      -- m/s steps when slowing a smash down to clear the net
+  -- Smash: full power, aimed deeper (up to maxY m past the net, just inside the far doubles
+  -- long service line) until it passes the tape with `clearance` m to spare; slowed down only
+  -- if no landing in that range is safe. Searched in `step` m steps, then to `tol` m.
+  smashDepth = { maxY = 5.9, clearance = 0.15, step = 0.4, tol = 0.05 },
 
   skillNames = { clear = "Clear", smash = "Smash", drop = "Drop", net = "Net", drive = "Drive", lift = "Lift" },
 }

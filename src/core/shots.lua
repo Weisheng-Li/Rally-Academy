@@ -152,14 +152,63 @@ function Shots.evaluate(ctx, target, shotId)
   local maxV = ctx.maxSpeed
   local sol
   if def.usesPower then
-    local v = maxV
-    while v >= 25 do
-      sol = Traj.solve(h0, dist, netS, { kind = "speed", speed = v })
-      if sol and sol.clears then break end
-      sol = nil
-      v = v - Data.smashSpeedStep
+    -- A hard smash flies almost straight, so from far out it can't land short: like a real
+    -- player he keeps full power and aims deeper (the same line, landing further back) until
+    -- it passes the tape with smashDepth.clearance to spare (hand shake rarely puts it in the
+    -- net). At a fixed speed a deeper landing always passes higher, so the shortest safe
+    -- landing is found by bisection. Only if no landing up to smashDepth.maxY is safe at full
+    -- power does he slow down; with no margin anywhere, the fastest that clears at all.
+    local SD = Data.smashDepth
+    local sgn = target.y < 0 and -1 or 1
+    local y0 = math.abs(target.y)
+    local yMax = math.max(y0, SD.maxY)
+    local function try(y, v)
+      local tg = y == y0 and target or { x = target.x, y = sgn * y }
+      local ddx, ddy = tg.x - from.x, tg.y - from.y
+      local dd = math.sqrt(ddx * ddx + ddy * ddy)
+      local ns = -from.y / (ddy / dd)
+      local s = Traj.solve(h0, dd, ns, { kind = "speed", speed = v })
+      local room = s and s.clears and (s.netH or 0) - Traj.config.netHeight or nil
+      return room, { sol = s, v = v, tg = tg, dist = dd, ux = ddx / dd, uy = ddy / dd, netS = ns }
     end
-    if not sol then return unavailable("Can't smash over the net from here") end
+    local best
+    for pass = 1, 2 do
+      local margin = pass == 1 and SD.clearance or 0
+      local v = maxV
+      while v >= 25 and not best do
+        -- step back from the asked depth to the first safe landing, then bisect the last step
+        local prev, y = nil, y0
+        while true do
+          local room, p = try(y, v)
+          if room and room >= margin then
+            if not prev then
+              best = p
+            else
+              local lo, hi = prev, y
+              while hi - lo > SD.tol do
+                local m = (lo + hi) / 2
+                local r = try(m, v)
+                if r and r >= margin then hi = m else lo = m end
+              end
+              best = select(2, try(hi, v))
+            end
+            break
+          end
+          if y >= yMax - 1e-9 then break end
+          prev, y = y, math.min(yMax, y + SD.step)
+        end
+        v = v - Data.smashSpeedStep
+      end
+      if best then break end
+    end
+    if not best then return unavailable("Can't smash over the net from here") end
+    sol = best.sol
+    if best.tg ~= target then
+      target, dist, ux, uy, netS = best.tg, best.dist, best.ux, best.uy, best.netS
+      base.distance = dist
+      factor("Aimed deeper to clear the net", string.format("lands %.1f m deep", math.abs(target.y)), nil)
+    end
+    local v = best.v
     factor(string.format("Power Lv%d", stats.power),
       v < maxV and string.format("%d of %d m/s (net)", v, maxV) or string.format("%d m/s", v), nil)
   else
@@ -186,6 +235,7 @@ function Shots.evaluate(ctx, target, shotId)
   base.landings = r.landings
   base.classify = r.classify
   base.dir = { x = ux, y = uy }
+  base.target = target           -- where it is aimed (a smash from far out lands deeper than asked)
   base.path = Shots.worldPath(from, ux, uy, rec.points)
   return base
 end
