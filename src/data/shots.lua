@@ -55,25 +55,28 @@ return {
   speedRange = { 0.5, 1.6 },
   -- Technique level of the shot's family (1-10) -> curves (linear between listed levels).
   technique = {
-    -- hand shake x baseWobble; set so a typical on-time rally shot (aimed at the standard
-    -- targets) lands in about 25% at Lv1, 50% Lv3, 70% Lv5, 85% Lv7, 95% Lv10
-    wobble = { [1] = 11.0, [3] = 4.0, [5] = 2.0, [7] = 1.1, [10] = 0.5 },
+    -- The ladder: the athlete tiers sit at technique 1 / 2 / 3 / 6 / 8 / 10 (src/data/athletes.lua)
+    -- and every curve below is listed at those levels. Mean success over a set of common rally
+    -- shots (on time, stretched, cross, blocking a smash): Backyard ~35%, Beginner ~50%,
+    -- Intermediate ~67%, Advanced ~82%, National ~90%, Elite ~96%.
+    -- hand shake x baseWobble
+    wobble = { [1] = 4.0, [2] = 2.5, [3] = 1.55, [6] = 0.9, [8] = 0.7, [10] = 0.5 },
     -- wobble x at a full stretch (late): a good technique copes with being late
-    late = { [1] = 2.4, [5] = 1.6, [10] = 1.15 },
+    late = { [1] = 2.0, [2] = 1.7, [3] = 1.51, [6] = 1.33, [8] = 1.24, [10] = 1.15 },
     -- cross-court shots are harder with a weak technique
-    cross = { [1] = 1.5, [5] = 1.15, [10] = 1.03 },
+    cross = { [1] = 1.33, [2] = 1.19, [3] = 1.13, [6] = 1.08, [8] = 1.05, [10] = 1.03 },
     -- late (or red momentum) AND cross: extra x on top; near-impossible without a good technique
-    lateCross = { [1] = 4.0, [5] = 2.5, [7] = 1.7, [10] = 1.2 },
+    lateCross = { [1] = 3.25, [2] = 2.7, [3] = 2.1, [6] = 1.53, [8] = 1.37, [10] = 1.2 },
     -- net-clearance shots (drop, net, block, drive, push, short serve): clearance x
     -- (beginners float them high over the tape)
-    tightness = { [1] = 2.5, [3] = 1.8, [5] = 1.0, [10] = 0.85 },
+    tightness = { [1] = 1.8, [2] = 1.2, [3] = 0.97, [6] = 0.91, [8] = 0.88, [10] = 0.85 },
     -- highest contact (m) from the overhead technique (mean of clear, drop, smash): beginners
     -- have no overhead, so they let it drop and hit flat or upward (and can't smash, minContact)
-    contactCeiling = { [1] = 1.5, [2] = 1.7, [3] = 1.9, [4] = 2.1, [5] = 2.35, [7] = 2.6, [10] = 2.8 },
+    contactCeiling = { [1] = 1.5, [2] = 2.2, [3] = 2.48, [6] = 2.67, [8] = 2.73, [10] = 2.8 },
   },
   timingMul = { early = 0.85, ontime = 1.0 },   -- stretched: technique.late
   -- serves: your own toss, no movement, no incoming shot -> much steadier than a rally shot
-  -- (x technique wobble: Lv1 lands ~54% of short serves, Lv2 ~70%, Lv3 ~90%)
+  -- (x technique wobble: Lv1 lands ~90% of short serves, Lv2 ~98%, Lv3 and up ~100%)
   serveEase = 0.35,
   incomingMul = { smash = 1.25, drive = 1.10 },     -- returning fast shots is harder
 
