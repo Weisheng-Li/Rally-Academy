@@ -2,6 +2,7 @@
 -- Run from the repo root:
 --   lovec tools/sim levels [matches]          each level vs the next one up
 --   lovec tools/sim anticipation [matches]    equal players, only anticipation differs
+--   lovec tools/sim punch [matches]           equal players, only one may punch the clear
 -- Uses plain package.path so it also proves src/core has no love.* dependency.
 package.path = "./?.lua;" .. package.path
 
@@ -35,7 +36,7 @@ local function play(defA, defB, n, seed)
     if m.winner == a then wins = wins + 1 end
     ptsA, ptsB = ptsA + m.score[a], ptsB + m.score[b]
   end
-  return wins / n, ptsA / (ptsA + ptsB), os.clock() - t0
+  return wins / n, ptsA / (ptsA + ptsB), os.clock() - t0, ptsA + ptsB
 end
 
 -- 95% interval half-width for a proportion
@@ -67,8 +68,49 @@ local function anticipation(n)
   end
 end
 
+-- Punch clear on or off per player: stats.noPunch keeps the plain clear (sim only).
+local function noPunchHook()
+  local Shots = require("src.core.shots")
+  local shotFor = Shots.shotFor
+  Shots.shotFor = function(h, depth, stats, contact)
+    local id = shotFor(h, depth, stats, contact)
+    if id == "punch_clear" and stats and stats.noPunch then return "clear" end
+    return id
+  end
+end
+
+-- One slice for running in parallel (one process per core, see tools/sim/parallel.sh):
+-- prints "RAW level config matches wins pointsA pointsB" (A = the punching side).
+local function punchSlice(n, lvl, cfg, seed)
+  noPunchHook()
+  local with, other = copy(Athletes.level(lvl)), copy(Athletes.level(lvl))
+  if cfg == "vs" then other.stats.noPunch = true end
+  local w, pts, _, np = play(with, other, n, seed)
+  print(string.format("RAW %d %s %d %d %d %d", lvl, cfg, n, math.floor(w * n + 0.5),
+    math.floor(pts * np + 0.5), math.floor((1 - pts) * np + 0.5)))
+end
+
+local function punch(n)
+  noPunchHook()
+  for _, lvl in ipairs({ 5, 6 }) do
+    local with, without = copy(Athletes.level(lvl)), copy(Athletes.level(lvl))
+    without.stats.noPunch = true
+    print(string.format("\n%s vs %s (%d matches each, sides and serve alternate):", Athletes.levels[lvl].title,
+      Athletes.levels[lvl].title, n))
+    local w, pts, s, np = play(with, without, n, 2000 + lvl)
+    print(string.format("  punch vs plain clear:   wins %3.0f%% +-%2.0f   points %4.1f%% +-%3.1f  (%.0fs)",
+      w * 100, ci(w, n) * 100, pts * 100, ci(pts, np) * 100, s))
+    w, pts, s, np = play(with, copy(with), math.max(10, math.floor(n / 3)), 3000 + lvl)
+    print(string.format("  control, both punch:    wins %3.0f%% +-%2.0f   points %4.1f%% +-%3.1f  (%.0fs)",
+      w * 100, ci(w, math.max(10, math.floor(n / 3))) * 100, pts * 100, ci(pts, np) * 100, s))
+  end
+end
+
 function love.load(args)
   local mode, n = args[1] or "levels", tonumber(args[2]) or 200
-  if mode == "anticipation" then anticipation(n) else levels(n) end
+  if mode == "anticipation" then anticipation(n)
+  elseif mode == "punch" and args[3] then punchSlice(n, tonumber(args[3]), args[4] or "vs", tonumber(args[5]) or 1)
+  elseif mode == "punch" then punch(n)
+  else levels(n) end
   love.event.quit()
 end
