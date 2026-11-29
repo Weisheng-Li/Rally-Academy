@@ -6,6 +6,8 @@
 --   * Elite vs elite, smasher on the left, defender at base a little left of the centre line:
 --     a full smash from the baseline is no threat (80-90% come back); from mid-back court
 --     (before the doubles long service line) about half come back, at a huge stretch.
+--   * A drive is a real drive: an elite one from mid-court is in the far mid-court in about half
+--     a second, much faster than a clear and slower than a smash, and stays in court.
 -- The thresholds below are the rules themselves, so they are written here, not read from data.
 local Shots = require("src.core.shots")
 local Court = require("src.core.court")
@@ -82,7 +84,7 @@ return {
           local ev, ctx = smash(L, { x = x, y = back }, { x = -x, y = -3.6 })
           if ev.available and ev.speed < ctx.maxSpeed - 1e-6 then
             -- slowed: then even full power to the deepest landing allowed has too little room
-            local deep = smash(L, { x = x, y = back }, { x = -x, y = -Shots.data.smashDepth.maxY })
+            local deep = smash(L, { x = x, y = back }, { x = -x, y = -Shots.data.types.smash.power.maxY })
             t:ok(deep.speed < ctx.maxSpeed - 1e-6,
               string.format("Lv%d from %.1f m: slowed to %.0f m/s but full power fits deeper", L, back, ev.speed))
           end
@@ -134,5 +136,29 @@ return {
     local q, s = defend(5.0)
     t:ok(q >= 0.35 and q <= 0.65, string.format("from mid-back: %.0f%% come back", q * 100))
     t:ok(s >= 0.6, string.format("from mid-back: mean stretch %.2f", s))
+  end,
+
+  ["an elite drive is fast and flat: far mid-court in about half a second, between a clear and a smash"] = function(t)
+    local st = stats(10)
+    local function shot(id, from, h0, target)
+      local ctx = { stats = st, from = from, h0 = h0, contact = { state = "ontime" }, momentum = 0,
+                    maxSpeed = Curve.at(S.power, 10) }
+      return Shots.evaluate(ctx, target, id)
+    end
+    local function reach(ev, depth)          -- time until it is `depth` m past the net
+      for i = 2, #ev.path do if ev.path[i].y <= -depth then return (i - 1) * require("src.core.trajectory").config.dt end end
+      return math.huge
+    end
+    for _, h0 in ipairs({ 1.5, 1.2 }) do
+      local drive = shot("drive", { x = 1.5, y = 3.6 }, h0, { x = 1.85, y = -3.6 })
+      local tag = string.format("drive from %.1f m", h0)
+      t:ok(drive.available and drive.success >= 0.9, tag .. string.format(": %.0f%% in", (drive.success or 0) * 100))
+      t:ok(reach(drive, 3.6) <= 0.6, string.format("%s: far mid-court after %.2f s", tag, reach(drive, 3.6)))
+      t:ok(math.abs(drive.target.y) <= Court.LENGTH, tag .. ": lands in court")
+      local smash = shot("smash", { x = 1.5, y = 3.6 }, 2.8, { x = 1.85, y = -3.6 })
+      local clear = shot("clear", { x = 1.5, y = 3.6 }, h0, { x = 1.85, y = -6.2 })
+      t:ok(smash.speed > drive.speed and reach(smash, 3.6) < reach(drive, 3.6), string.format("%s: %.0f m/s, slower than the smash (%.0f)", tag, drive.speed, smash.speed))
+      t:ok(reach(drive, 3.6) < reach(clear, 3.6), tag .. ": gets there before a clear")
+    end
   end,
 }

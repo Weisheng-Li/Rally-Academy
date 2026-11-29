@@ -1,14 +1,16 @@
 -- Shot data for the physics shot model. Placeholder balance numbers.
 -- spec kinds (see src/core/trajectory.lua):
 --   apex  = peak height (m)     net = height over the tape (m)     speed = launch speed (m/s)
--- smash uses the player's Power speed, reduced only as far as needed to clear the net.
+-- smash and drive (power = {...}) are hit at a set pace and aimed deeper until they clear the tape.
 return {
   types = {
     clear       = { name = "Clear",       skill = "clear", spec = { kind = "apex", apex = 5.5 } },
-    smash       = { name = "Smash",       skill = "smash", spec = { kind = "speed" }, usesPower = true, minContact = 1.9 },
+    smash       = { name = "Smash",       skill = "smash", spec = { kind = "speed" }, minContact = 1.9,
+                    power = { share = 1.0, clearance = 0.15, maxY = 5.9, minSpeed = 25 } },
     drop        = { name = "Drop",        skill = "drop",  spec = { kind = "net", clearance = 0.25 } },
     push_clear  = { name = "Push clear",  skill = "drive", spec = { kind = "apex", apex = 3.5 } },
-    drive       = { name = "Drive",       skill = "drive", spec = { kind = "net", clearance = 0.25 } },
+    drive       = { name = "Drive",       skill = "drive", spec = { kind = "speed" },
+                    power = { share = 0.5, clearance = 0.25, tight = true, maxY = 6.3, minSpeed = 8 } },
     block       = { name = "Block",       skill = "drop",  spec = { kind = "net", clearance = 0.20 } },
     lift        = { name = "Lift",        skill = "lift",  spec = { kind = "apex", apex = 4.5 } },
     push        = { name = "Push",        skill = "drive", spec = { kind = "net", clearance = 0.35 } },
@@ -76,11 +78,11 @@ return {
   lowestContact = 0.2,       -- m: a shot meets where it passes him (smash defence) no lower than this
   earlySlack = 0.30,         -- arrive this many seconds before the shuttle = early
   highContactStep = 0.1,     -- m: early, he takes it at the highest of these steps he can reach in time
-  smashSpeedStep = 2.0,      -- m/s steps when slowing a smash down to clear the net
-  -- Smash: full power, aimed deeper (up to maxY m past the net, just inside the far doubles
-  -- long service line) until it passes the tape with `clearance` m to spare; slowed down only
-  -- if no landing in that range is safe. Searched in `step` m steps, then to `tol` m.
-  smashDepth = { maxY = 5.9, clearance = 0.15, step = 0.4, tol = 0.05 },
+  -- Shots hit at a set pace (types[..].power: share of max speed, clearance over the tape
+  -- (tight: scaled by technique like net shots), maxY = deepest landing (smash: just inside the
+  -- far doubles long service line), minSpeed). Too steep to clear: aimed deeper in `step` m
+  -- steps then to `tol` m; nothing safe up to maxY: slowed in `speedStep` m/s steps.
+  powerDepth = { step = 0.4, tol = 0.05, speedStep = 2.0 },
 
   skillNames = { clear = "Clear", smash = "Smash", drop = "Drop", net = "Net", drive = "Drive", lift = "Lift" },
 }

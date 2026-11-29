@@ -151,17 +151,20 @@ function Shots.evaluate(ctx, target, shotId)
 
   local maxV = ctx.maxSpeed
   local sol
-  if def.usesPower then
-    -- A hard smash flies almost straight, so from far out it can't land short: like a real
-    -- player he keeps full power and aims deeper (the same line, landing further back) until
-    -- it passes the tape with smashDepth.clearance to spare (hand shake rarely puts it in the
-    -- net). At a fixed speed a deeper landing always passes higher, so the shortest safe
-    -- landing is found by bisection. Only if no landing up to smashDepth.maxY is safe at full
-    -- power does he slow down; with no margin anywhere, the fastest that clears at all.
-    local SD = Data.smashDepth
+  if def.power then
+    -- Hit at a set speed (smash: full power; drive: a share of it). A hard shot flies almost
+    -- straight, so it can't land short: like a real player he keeps the pace and aims deeper
+    -- (the same line, landing further back) until it passes the tape with power.clearance to
+    -- spare (hand shake rarely puts it in the net). Searched in Data.powerDepth.step m steps
+    -- from the asked depth, then bisected (a deeper landing always passes higher). Only if no
+    -- landing up to power.maxY is safe at that pace does he slow down; with no margin
+    -- anywhere, the fastest that clears at all.
+    local SD, P = Data.powerDepth, def.power
+    local clearance = P.clearance * (P.tight and tq("tightness", lvl) or 1)
+    local top = maxV * P.share
     local sgn = target.y < 0 and -1 or 1
     local y0 = math.abs(target.y)
-    local yMax = math.max(y0, SD.maxY)
+    local yMax = math.max(y0, P.maxY)
     local function try(y, v)
       local tg = y == y0 and target or { x = target.x, y = sgn * y }
       local ddx, ddy = tg.x - from.x, tg.y - from.y
@@ -173,9 +176,9 @@ function Shots.evaluate(ctx, target, shotId)
     end
     local best
     for pass = 1, 2 do
-      local margin = pass == 1 and SD.clearance or 0
-      local v = maxV
-      while v >= 25 and not best do
+      local margin = pass == 1 and clearance or 0
+      local v = top
+      while v >= P.minSpeed and not best do
         -- step back from the asked depth to the first safe landing, then bisect the last step
         local prev, y = nil, y0
         while true do
@@ -197,11 +200,11 @@ function Shots.evaluate(ctx, target, shotId)
           if y >= yMax - 1e-9 then break end
           prev, y = y, math.min(yMax, y + SD.step)
         end
-        v = v - Data.smashSpeedStep
+        v = v - SD.speedStep
       end
       if best then break end
     end
-    if not best then return unavailable("Can't smash over the net from here") end
+    if not best then return unavailable(string.format("Can't %s over the net from here", def.name:lower())) end
     sol = best.sol
     if best.tg ~= target then
       target, dist, ux, uy, netS = best.tg, best.dist, best.ux, best.uy, best.netS
@@ -210,7 +213,7 @@ function Shots.evaluate(ctx, target, shotId)
     end
     local v = best.v
     factor(string.format("Power Lv%d", stats.power),
-      v < maxV and string.format("%d of %d m/s (net)", v, maxV) or string.format("%d m/s", v), nil)
+      v < top - 1e-6 and string.format("%d of %d m/s (net)", v, math.floor(top + 0.5)) or string.format("%d m/s", math.floor(v + 0.5)), nil)
   else
     sol = Traj.solve(h0, dist, netS, spec)
     if not sol then return unavailable("No way to play this from here") end
