@@ -91,6 +91,7 @@ function MatchScene:_prompt()
   if self.ui.mode == "target" then
     return m.rally.decision.kind == "serve" and "Your serve - pick short or long" or "Pick where to hit (hover for details)"
   end
+  if self.ui.mode == "flight" then return "Pick the flight   (Right-click: back)" end
   return "Pick your recovery spot   (Space: center, Right-click: back)"
 end
 
@@ -147,7 +148,7 @@ function MatchScene:keypressed(key)
   end
   if key == "[" then self.timeScale = math.max(0.25, self.timeScale - 0.25) end
   if key == "]" then self.timeScale = math.min(3, self.timeScale + 0.25) end
-  if key == "escape" and not (self.match.rally:isHumanDecision() and self.ui.mode == "recovery") then
+  if key == "escape" and not (self.match.rally:isHumanDecision() and self.ui.mode ~= "target") then
     if self.onDone then self.retireAsk = true else self:_leave(false) end
     return
   end

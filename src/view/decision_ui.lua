@@ -1,9 +1,12 @@
--- The frozen-at-contact UI: pick a target (success % bubbles, breakdown tooltip, landing
--- spread, flight path), then pick a recovery spot inside the reachable area.
+-- The frozen-at-contact UI: pick a target area (a ring on the court with its success %),
+-- then, if shots land too close to tell apart (a smash just short of a clear: one ring with a
+-- range), pick the flight by clicking its drawn path, then pick a recovery spot inside the
+-- reachable area. Hovering shows the breakdown tooltip, landing spread and flight path.
 local Layout = require("src.config.layout")
 local Draw = require("src.view.draw")
 local Assets = require("src.view.assets")
 local Court = require("src.core.court")
+local Groups = require("src.view.target_groups")
 
 local DecisionUI = {}
 DecisionUI.__index = DecisionUI
@@ -14,64 +17,129 @@ local T = Layout.targets
 function DecisionUI.new(cam)
   local self = setmetatable({}, DecisionUI)
   self.cam = cam
-  self.mode = "target"     -- "target" | "recovery"
-  self.hover = nil
-  self.selected = nil
+  self.mode = "target"     -- "target" | "flight" | "recovery"
+  self.hover = nil         -- option index under the mouse (path, tooltip)
+  self.hoverGroup = nil    -- target mode: ring under the mouse
+  self.group = nil         -- flight / recovery: the ring that was clicked
+  self.selected = nil      -- recovery: the option picked
   self.mouse = { x = 0, y = 0 }
   self.decisionRef = nil
   return self
 end
 
 function DecisionUI:reset()
-  self.mode, self.hover, self.selected = "target", nil, nil
+  self.mode, self.hover, self.hoverGroup, self.group, self.selected = "target", nil, nil, nil, nil
 end
 
--- Screen geometry for an option's ground ring and floating bubble.
-local function rawGeom(cam, o)
-  local gx, gy, s = cam:project(o.pos.x, o.pos.y, 0)
-  local bx, by = cam:project(o.pos.x, o.pos.y, T.bubbleHeight)
-  bx = bx + (o.pos.x >= 0 and 1 or -1) * T.bubbleOffsetX
-  return { gx = gx, gy = gy, s = s, bx = math.floor(bx - T.bubbleW / 2), by = math.floor(by - T.bubbleH / 2), px = bx }
+-- Rings of this decision (cached per options table).
+function DecisionUI:_groups(options)
+  if options ~= self._groupsOf then
+    self._groupsOf = options
+    self._groupList, self._byOption = Groups.build(options, T.mergeDist)
+    self._lift = nil
+  end
+  return self._groupList, self._byOption
 end
 
--- Targets that land close together (a smash just short of a clear) would stack their bubbles:
--- the one further up the screen is lifted until there is T.bubbleGap px between them.
-local function spread(cam, options)
+local function bubbleW(g) return #Groups.label(g) > 4 and T.rangeW or T.bubbleW end
+
+-- Screen geometry for a ring and its floating bubble.
+local function rawGeom(cam, g)
+  local gx, gy, s = cam:project(g.pos.x, g.pos.y, 0)
+  local bx, by = cam:project(g.pos.x, g.pos.y, T.bubbleHeight)
+  bx = bx + (g.pos.x >= 0 and 1 or -1) * T.bubbleOffsetX
+  local w = bubbleW(g)
+  return { gx = gx, gy = gy, s = s, bx = math.floor(bx - w / 2), by = math.floor(by - T.bubbleH / 2), px = bx, w = w }
+end
+
+-- Bubbles that would still overlap (rings close but not merged) are lifted apart: the one
+-- further up the screen goes up until there is T.bubbleGap px between them.
+local function spread(cam, groups)
   local list = {}
-  for _, o in ipairs(options) do list[#list + 1] = { o = o, g = rawGeom(cam, o) } end
-  table.sort(list, function(a, b) return a.g.by > b.g.by end)   -- lowest on screen first
+  for _, g in ipairs(groups) do list[#list + 1] = { g = g, r = rawGeom(cam, g) } end
+  table.sort(list, function(a, b) return a.r.by > b.r.by end)   -- lowest on screen first
   local lift = {}
   for i, a in ipairs(list) do
-    lift[a.o] = 0
+    lift[a.g] = 0
     for j = 1, i - 1 do
       local b = list[j]
-      local bTop = b.g.by - lift[b.o]
-      if math.abs(a.g.bx - b.g.bx) < T.bubbleW + T.bubbleGap and a.g.by - lift[a.o] > bTop - T.bubbleH - T.bubbleGap then
-        lift[a.o] = a.g.by - (bTop - T.bubbleH - T.bubbleGap)
+      local bTop = b.r.by - lift[b.g]
+      if math.abs(a.r.px - b.r.px) < (a.r.w + b.r.w) / 2 + T.bubbleGap and a.r.by - lift[a.g] > bTop - T.bubbleH - T.bubbleGap then
+        lift[a.g] = a.r.by - (bTop - T.bubbleH - T.bubbleGap)
       end
     end
   end
   return lift
 end
 
--- options: all the bubbles on screen (so close ones are spread apart)
-function DecisionUI:geom(o, options)
-  if options ~= self._spreadOf then self._spreadOf, self._lift = options, options and spread(self.cam, options) or {} end
-  local g = rawGeom(self.cam, o)
-  g.by = g.by - ((self._lift or {})[o] or 0)
-  g.py = g.by + T.bubbleH / 2
-  return g
+function DecisionUI:geom(g, groups)
+  if not self._lift then self._lift = spread(self.cam, groups) end
+  local r = rawGeom(self.cam, g)
+  r.by = r.by - (self._lift[g] or 0)
+  r.py = r.by + T.bubbleH / 2
+  return r
 end
 
-function DecisionUI:_hitTest(rally, mx, my)
-  for i, o in ipairs(rally.decision.options) do
-    local g = self:geom(o, rally.decision.options)
-    if mx >= g.bx and mx <= g.bx + T.bubbleW and my >= g.by and my <= g.by + T.bubbleH then return i end
-    local rx, ry = T.ringRadius * g.s * 1.3, T.ringRadius * g.s * 0.6
-    local dx, dy = (mx - g.gx) / rx, (my - g.gy) / ry
-    if dx * dx + dy * dy <= 1 then return i end
+local function ringRadius(g) return T.ringRadius + g.spread end
+
+-- Ring (or its bubble) under the mouse; overlapping rings go to the nearest centre.
+function DecisionUI:_hitGroup(rally, mx, my)
+  local groups = self:_groups(rally.decision.options)
+  local best, bestD
+  for gi, g in ipairs(groups) do
+    local r = self:geom(g, groups)
+    if mx >= r.bx and mx <= r.bx + r.w and my >= r.by and my <= r.by + T.bubbleH then return gi end
+    local R = ringRadius(g)
+    local rx, ry = R * r.s * 1.3, R * r.s * 0.6
+    local dx, dy = (mx - r.gx) / rx, (my - r.gy) / ry
+    local d = dx * dx + dy * dy
+    if d <= 1 and (not bestD or d < bestD) then best, bestD = gi, d end
   end
+  return best
+end
+
+-- Flight step: the playable shot of the chosen ring whose drawn path passes nearest the mouse.
+function DecisionUI:_hitFlight(rally, mx, my)
+  local options = rally.decision.options
+  local best, bestD
+  for _, i in ipairs(self.group.playable) do
+    local path = options[i].eval.path
+    for k = 1, #path, 2 do
+      local x, y = self.cam:project(path[k].x, path[k].y, path[k].h)
+      local d = (x - mx) ^ 2 + (y - my) ^ 2
+      if not bestD or d < bestD then best, bestD = i, d end
+    end
+  end
+  -- a % bubble is the surest pick: straight shots' paths start in the same screen column
+  for i, l in pairs(self:_flightLabels(options)) do
+    if mx >= l.x and mx <= l.x + T.bubbleW and my >= l.y and my <= l.y + T.bubbleH then return i end
+  end
+  if bestD and bestD <= T.flightPick ^ 2 then return best end
   return nil
+end
+
+-- Where each flight's % bubble sits: along its path (T.flightLabelAt of the way); bubbles that
+-- would overlap are pushed apart, the higher one up.
+function DecisionUI:_flightLabels(options)
+  local list = {}
+  for _, i in ipairs(self.group.playable) do
+    local path = options[i].eval.path
+    local p = path[math.max(1, math.floor(#path * T.flightLabelAt))]
+    local x, y = self.cam:project(p.x, p.y, p.h)
+    list[#list + 1] = { i = i, x = math.floor(x - T.bubbleW / 2), y = math.floor(y - T.bubbleH - 3) }
+  end
+  table.sort(list, function(a, b) return a.y > b.y end)
+  local out = {}
+  for k, a in ipairs(list) do
+    for j = 1, k - 1 do
+      local b = list[j]
+      if math.abs(a.x - b.x) < T.bubbleW + T.bubbleGap and a.y > b.y - T.bubbleH - T.bubbleGap then
+        a.y = b.y - T.bubbleH - T.bubbleGap
+      end
+    end
+    out[a.i] = a
+  end
+  return out
 end
 
 function DecisionUI:_recoverySpot(rally, option)
@@ -87,24 +155,47 @@ function DecisionUI:update(rally, mx, my, forced)
     self:reset()
   end
   self.mouse.x, self.mouse.y = mx, my
+  local groups, byOption = self:_groups(rally.decision.options)
   if self.mode == "target" then
-    self.hover = self:_hitTest(rally, mx, my)
-    if forced and forced.hover and rally.decision.options[forced.hover] then self.hover = forced.hover end
+    self.hoverGroup = self:_hitGroup(rally, mx, my)
+    if forced and forced.hover and byOption[forced.hover] then
+      for gi, g in ipairs(groups) do if g == byOption[forced.hover] then self.hoverGroup = gi end end
+    end
+    local g = groups[self.hoverGroup or 0]
+    self.hover = g and #g.members == 1 and g.members[1] or nil
+  elseif self.mode == "flight" then
+    self.hover = self:_hitFlight(rally, mx, my)
+    if forced and forced.hover and self._byOption[forced.hover] == self.group then self.hover = forced.hover end
+  end
+end
+
+function DecisionUI:_pick(i)
+  self.selected, self.mode = i, "recovery"
+end
+
+function DecisionUI:_back()
+  if self.mode == "recovery" and self.group and #self.group.playable > 1 then
+    self.mode, self.selected = "flight", nil
+  else
+    self.mode, self.selected, self.group = "target", nil, nil
   end
 end
 
 function DecisionUI:mousepressed(rally, x, y, button)
   if button == 2 then
-    if self.mode == "recovery" then self.mode = "target"; self.selected = nil end
+    if self.mode ~= "target" then self:_back() end
     return
   end
   if button ~= 1 then return end
   if self.mode == "target" then
-    local i = self:_hitTest(rally, x, y)
-    if i and not rally.decision.options[i].disabled then
-      self.selected = i
-      self.mode = "recovery"
-    end
+    local groups = self:_groups(rally.decision.options)
+    local g = groups[self:_hitGroup(rally, x, y) or 0]
+    if not g or #g.playable == 0 then return end
+    self.group = g
+    if #g.playable == 1 then self:_pick(g.playable[1]) else self.mode = "flight" end
+  elseif self.mode == "flight" then
+    local i = self:_hitFlight(rally, x, y)
+    if i then self:_pick(i) end
   else
     local o = rally.decision.options[self.selected]
     rally:commit(self.selected, self:_recoverySpot(rally, o))
@@ -115,16 +206,23 @@ function DecisionUI:keypressed(rally, key)
   if self.mode == "recovery" and key == "space" then
     local hitter = rally.players[rally.decision.hitterKey]
     rally:commit(self.selected, Court.basePos(hitter.side))
-  elseif key == "escape" and self.mode == "recovery" then
-    self.mode = "target"; self.selected = nil
+  elseif key == "escape" and self.mode ~= "target" then
+    self:_back()
   end
 end
 
--- Force UI state from dev flags (screenshots).
+-- Force UI state from dev flags (screenshots): --pick K opens the flight step when K shares
+-- its ring with another shot, else the recovery step.
 function DecisionUI:force(rally, forced)
-  if forced.pick and rally.decision.options[forced.pick] then
-    self.selected = forced.pick
-    self.mode = "recovery"
+  local options = rally.decision.options
+  if forced.pick and options[forced.pick] and not options[forced.pick].disabled then
+    local _, byOption = self:_groups(options)
+    self.group = byOption[forced.pick]
+    if #self.group.playable > 1 and not forced.recovery then
+      self.mode = "flight"
+    else
+      self:_pick(forced.pick)
+    end
   end
 end
 
@@ -147,10 +245,10 @@ function DecisionUI.flightColor(t)
   return { a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, a[3] + (b[3] - a[3]) * u }
 end
 
-function DecisionUI:_drawPath(o)
+function DecisionUI:_drawPath(o, alpha)
   local path = o.eval.path
   if not path then return end
-  Draw.color(DecisionUI.flightColor(o.eval.flight), 0.95)
+  Draw.color(DecisionUI.flightColor(o.eval.flight), alpha or 0.95)
   for i = 2, #path - 1, 2 do
     local p = path[i]
     local x, y = self.cam:project(p.x, p.y, p.h)
@@ -202,14 +300,16 @@ function DecisionUI:_drawRecoveryArea(rally, o, strong)
   love.graphics.setStencilTest()
 end
 
+local function groupColor(g) return g.hi and Draw.successColor(g.hi) or C.disabled end
+
 -- Ground layer: drawn under athletes.
 function DecisionUI:drawGround(rally)
   local d = rally.decision
-  for i, o in ipairs(d.options) do
-    local col = o.disabled and C.disabled or Draw.successColor(o.eval.success)
-    local active = (i == self.hover and self.mode == "target") or i == self.selected
-    Draw.color(col, active and 0.35 or 0.12)
-    drawRing(self.cam, o.pos, T.ringRadius, true)
+  local groups = self:_groups(d.options)
+  for gi, g in ipairs(groups) do
+    local active = (gi == self.hoverGroup and self.mode == "target") or g == self.group
+    Draw.color(groupColor(g), active and 0.35 or 0.12)
+    drawRing(self.cam, g.pos, ringRadius(g), true)
   end
 
   local o = d.options[self.selected or self.hover or 0]
@@ -221,29 +321,59 @@ end
 
 local CONTACT_LABEL = { early = "EARLY", ontime = nil, stretched = "STRETCHED" }
 
--- Overlay layer: bubbles, path, tooltip.
+local function drawBubble(x, y, w, label, col, active, dim)
+  Draw.color(C.panel, dim and 0.4 or 0.95)
+  love.graphics.rectangle("fill", x, y, w, T.bubbleH, 3, 3)
+  Draw.color(col, dim and 0.3 or 1)
+  love.graphics.setLineWidth(active and 2 or 1)
+  love.graphics.rectangle("line", x + 0.5, y + 0.5, w - 1, T.bubbleH - 1, 3, 3)
+  love.graphics.setLineWidth(1)
+  if not dim then Draw.text(label, x, y + 1, col, Assets.fonts.normal, "center", w) end
+end
+
+-- Overlay layer: bubbles, paths, tooltip.
 function DecisionUI:drawOverlay(rally)
   local d = rally.decision
   local cam = self.cam
-  local focus = d.options[self.selected or self.hover or 0]
-  if focus and not focus.disabled then self:_drawPath(focus) end
+  local groups = self:_groups(d.options)
 
-  for i, o in ipairs(d.options) do
-    local g = self:geom(o, d.options)
-    local col = o.disabled and C.disabled or Draw.successColor(o.eval.success)
-    local active = (i == self.hover and self.mode == "target") or i == self.selected
-    local dim = self.mode == "recovery" and i ~= self.selected
+  if self.mode == "flight" then
+    -- every playable flight of the chosen ring, each with its own %: click the one you want
+    for _, i in ipairs(self.group.playable) do
+      if i ~= self.hover then self:_drawPath(d.options[i], 0.4) end
+    end
+    if self.hover then self:_drawPath(d.options[self.hover]) end
+  else
+    local focus = d.options[self.selected or self.hover or 0]
+    if focus and not focus.disabled then
+      self:_drawPath(focus)
+    elseif self.mode == "target" and groups[self.hoverGroup or 0] then
+      for _, i in ipairs(groups[self.hoverGroup].playable) do self:_drawPath(d.options[i], 0.6) end
+    end
+  end
+
+  for gi, g in ipairs(groups) do
+    if self.mode == "flight" and g == self.group then goto continue end   -- its flights carry the %s
+    local r = self:geom(g, groups)
+    local col = groupColor(g)
+    local active = (gi == self.hoverGroup and self.mode == "target") or g == self.group
+    local dim = self.mode ~= "target" and g ~= self.group
     Draw.color(col, dim and 0.3 or 0.9)
-    love.graphics.line(g.gx, g.gy, g.px, g.by + T.bubbleH)
-    Draw.color(C.panel, dim and 0.4 or 0.95)
-    love.graphics.rectangle("fill", g.bx, g.by, T.bubbleW, T.bubbleH, 3, 3)
-    Draw.color(col, dim and 0.3 or 1)
-    love.graphics.setLineWidth(active and 2 or 1)
-    love.graphics.rectangle("line", g.bx + 0.5, g.by + 0.5, T.bubbleW - 1, T.bubbleH - 1, 3, 3)
-    love.graphics.setLineWidth(1)
-    local label = o.disabled and "--" or string.format("%d%%", math.floor(o.eval.success * 100 + 0.5))
-    if not dim then
-      Draw.text(label, g.bx, g.by + 1, col, Assets.fonts.normal, "center", T.bubbleW)
+    love.graphics.line(r.gx, r.gy, r.px, r.by + T.bubbleH)
+    local label = Groups.label(g)
+    if self.mode == "recovery" and g == self.group and #g.playable > 1 then
+      label = string.format("%d%%", math.floor(d.options[self.selected].eval.success * 100 + 0.5))
+    end
+    drawBubble(r.bx, r.by, r.w, label, col, active, dim)
+    ::continue::
+  end
+
+  if self.mode == "flight" then
+    for i, l in pairs(self:_flightLabels(d.options)) do
+      local o = d.options[i]
+      local x, y = l.x, l.y
+      local col = Draw.successColor(o.eval.success)
+      drawBubble(x, y, T.bubbleW, string.format("%d%%", math.floor(o.eval.success * 100 + 0.5)), col, i == self.hover, false)
     end
   end
 
@@ -272,7 +402,7 @@ function DecisionUI:drawOverlay(rally)
     y = y - 11
   end
 
-  local hovered = self.mode == "target" and self.hover and d.options[self.hover]
+  local hovered = self.mode ~= "recovery" and self.hover and d.options[self.hover]
   if hovered then self:_drawTooltip(rally, hovered) end
 end
 

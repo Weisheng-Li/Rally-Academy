@@ -5,7 +5,7 @@
 --   --server near|far          who serves first (default near)
 --   --auto N                   AI plays your first N shots, then you take over
 --   --hover K                  force-hover target option K when deciding
---   --pick K                   force-select option K (shows the recovery step)
+--   --pick K                   force-select option K (the flight step if it shares a ring, else recovery)
 --   --mouse X,Y                fake mouse position in virtual pixels
 --   --shot SECONDS             save screenshots/shot.png after SECONDS and quit
 --   --skidshot SECONDS         save it SECONDS into the first landed shuttle's skid instead

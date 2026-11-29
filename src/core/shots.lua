@@ -209,7 +209,7 @@ function Shots.evaluate(ctx, target, shotId)
     if best.tg ~= target then
       target, dist, ux, uy, netS = best.tg, best.dist, best.ux, best.uy, best.netS
       base.distance = dist
-      factor("Aimed deeper to clear the net", string.format("lands %.1f m deep", math.abs(target.y)), nil)
+      factor("Aimed deeper", string.format("lands %.1f m deep", math.abs(target.y)), nil)
     end
     local v = best.v
     factor(string.format("Power Lv%d", stats.power),

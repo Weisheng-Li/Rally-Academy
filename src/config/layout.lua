@@ -31,6 +31,10 @@ return {
     bubbleW = 30, bubbleH = 13,
     bubbleOffsetX = 14,   -- push bubbles outward so the pins look like the sketch
     bubbleGap = 2,        -- px kept between bubbles of targets that land close together
+    mergeDist = 1.0,      -- m: targets closer than this on one side share a ring (pick the flight next)
+    rangeW = 46,          -- px, bubble width for a range ("89-96%")
+    flightPick = 14,      -- px: flight step, a click this close to a drawn path picks it
+    flightLabelAt = 0.4,  -- the flight's % bubble sits this far along its path
   },
 
   -- Title / level picker: your level on the left, the opponent's on the right, stats between.
