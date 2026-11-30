@@ -4,7 +4,7 @@
 local Data = require("src.data.shots")
 local Traj = require("src.core.trajectory")
 local SM = require("src.core.shot_model")
-local Mom = require("src.data.momentum")
+
 local Body = require("src.core.body")
 local Curve = require("src.core.curve")
 
@@ -79,7 +79,7 @@ end
 local function isSided(from) return math.abs(from.x) > 0.5 end
 
 -- ctx: { stats, from = ground pos, h0, contact = {state, stretch}, incoming = shotId|nil,
---        momentum = m/s carried into the shot, maxSpeed, court = landing area (optional) }
+--        momentum (unused by the shot), maxSpeed, court = landing area (optional) }
 function Shots.evaluate(ctx, target, shotId)
   local def = Data.types[shotId]
   local stats = ctx.stats
@@ -102,11 +102,8 @@ function Shots.evaluate(ctx, target, shotId)
   if inc ~= 1 then
     factor("Returning a " .. Data.types[ctx.incoming].name:lower(), string.format("wobble x%.2f", inc), "bad")
   end
-  local mom = ctx.momentum or 0
-  local momMul = 1 + Mom.wobblePerMS * mom
-  if mom >= 0.1 then
-    factor(string.format("Momentum %.1f m/s", mom), string.format("wobble x%.2f", momMul), "bad")
-  end
+  -- (the run into the shot doesn't make it shakier: a stable lunge at the end is what counts,
+  -- and being stretched is already its own factor)
 
   local from = ctx.from
   local dx, dy = target.x - from.x, target.y - from.y
@@ -124,8 +121,8 @@ function Shots.evaluate(ctx, target, shotId)
   local crossMul = cross and tq("cross", lvl) or 1
   if cross then factor("Cross-court", string.format("wobble x%.2f", crossMul), "bad") end
 
-  -- Late (stretched) or carried by red momentum: only straight and defensive shots are easy.
-  local late = not def.serve and (ctx.contact.state == "stretched" or mom >= Mom.red)
+  -- Late (stretched): only straight and defensive shots are easy.
+  local late = not def.serve and ctx.contact.state == "stretched"
   local lateMul = 1
   local lateReason
   if late and shotId == "smash" then
@@ -141,7 +138,7 @@ function Shots.evaluate(ctx, target, shotId)
   end
   local serveMul = def.serve and Data.serveEase or 1
   if def.serve then factor("Serve (own toss)", string.format("wobble x%.2f", serveMul), "good") end
-  local mul = tech * tm * inc * momMul * crossMul * lateMul * serveMul * hrMul
+  local mul = tech * tm * inc * crossMul * lateMul * serveMul * hrMul
 
   -- net-clearance shots float higher over the tape with a weak technique
   local spec = def.spec

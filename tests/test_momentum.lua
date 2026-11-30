@@ -143,14 +143,15 @@ return {
     a.momentum = { x = 0, y = M.red };           t:ok(a:momentumLevel() == "red", "red")
   end,
 
-  ["momentum adds wobble per m/s"] = function(t)
+  ["running into the shot doesn't make it shakier (only being stretched does)"] = function(t)
     local a = athlete(5)
-    local calm = Shots.evaluate(ctx(a, ONTIME, 0), STRAIGHT, "clear")
-    local moving = Shots.evaluate(ctx(a, ONTIME, 1.0), STRAIGHT, "clear")
-    t:near(moving.wobbleMul / calm.wobbleMul, 1 + M.wobblePerMS * 1.0, 1e-9, "wobble multiplier")
+    local calm = Shots.evaluate(ctx(a, ONTIME, 0), CROSS, "clear")
+    local moving = Shots.evaluate(ctx(a, ONTIME, M.red + 1), CROSS, "clear")
+    t:near(moving.wobbleMul, calm.wobbleMul, 1e-9, "same hand shake at any run speed")
+    t:ok(Shots.evaluate(ctx(a, ONTIME, M.red + 1), STRAIGHT, "smash").available, "fast run, on time: can still smash")
   end,
 
-  ["late or red momentum: cross shots cost far more with a weak technique, no smash at all"] = function(t)
+  ["late: cross shots cost far more with a weak technique, no smash at all"] = function(t)
     local Curve = require("src.core.curve")
     local TQ = Shots.data.technique
     for _, lv in ipairs({ 2, 5, 9 }) do
@@ -159,9 +160,6 @@ return {
       local straight = Shots.evaluate(ctx(a, LATE, 0), STRAIGHT, "clear")
       t:near(late.wobbleMul / straight.wobbleMul, Curve.at(TQ.cross, lv) * Curve.at(TQ.lateCross, lv), 1e-9,
         "late cross wobble Lv" .. lv)
-      local redCross = Shots.evaluate(ctx(a, ONTIME, M.red), CROSS, "clear")
-      local calmCross = Shots.evaluate(ctx(a, ONTIME, M.red - 0.01), CROSS, "clear")
-      t:ok(redCross.wobbleMul > calmCross.wobbleMul * Curve.at(TQ.lateCross, lv) * 0.99, "red counts as late Lv" .. lv)
       t:ok(not Shots.evaluate(ctx(a, LATE, 0), STRAIGHT, "smash").available, "no smash when late Lv" .. lv)
     end
     local weak = Shots.evaluate(ctx(athlete(2), LATE, 0), CROSS, "clear")

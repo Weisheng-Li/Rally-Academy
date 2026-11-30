@@ -22,9 +22,7 @@ return {
 
   -- display / rule thresholds (m/s)
   yellow = 0.6,             -- below: no arrow
-  red = 1.2,                -- at or above: red arrow, limited shots
+  red = 1.2,                -- at or above: red (display only)
 
-  -- shot effects
-  wobblePerMS = 0.35,       -- wobble x(1 + wobblePerMS x momentum)
-  -- late/red momentum cross shots: extra wobble by technique (shots.lua technique.lateCross)
+  -- no shot effects: the run into a shot doesn't make it shakier (being stretched does)
 }
