@@ -63,7 +63,7 @@ function Rally:_buildOptions(d)
   local hitter = self.players[d.hitterKey]
   local recv = self.players[other(d.hitterKey)]
   local ctx = { stats = hitter.stats, from = d.from, h0 = d.h0, contact = d.contact,
-                incoming = d.incoming, momentum = d.momentum or hitter:momentumSize(),
+                incoming = d.incoming, prep = d.prep, momentum = d.momentum or hitter:momentumSize(),
                 maxSpeed = hitter:maxLaunchSpeed(), hr = hitter.hr, hrMul = hitter:hrWobbleMul() }
   -- AI opponents aim a little inside the standard targets (brain.aimMargin m toward the middle)
   local margin = (not self.human[d.hitterKey] and hitter.brain and hitter.brain.aimMargin) or 0
@@ -121,6 +121,7 @@ function Rally:_beginDecision(key, kind, nxt)
   end
   d.depth = Court.depthOf(d.from)
   d.incoming = nxt.incoming
+  d.prep = nxt.prep
   d.options = self:_buildOptions(d)
   self.decision = d
   self.phase = "decide"
@@ -237,7 +238,8 @@ function Rally.receive(recv, path, dt, landing, time)
   local speedMul = recv:speedMulTo(a2.bodyDest, math.max(0.05, tc - a2.delay))
   -- momentum carried into the shot from this run (applied at contact)
   local mom = recv:momentumFromRun(bx, by, bd, recv:speed() * speedMul, a2.stretch, math.max(0, a2.slack))
-  return { outcome = "return", a = a2, a2 = a2, pt = pt, tc = tc, hh = hh, speedMul = speedMul, momentum = mom }
+  return { outcome = "return", a = a2, a2 = a2, pt = pt, tc = tc, hh = hh, speedMul = speedMul, momentum = mom,
+           prep = tc - (a2.delay or 0) }   -- time to prepare after reading the shot (Shots.rush)
 end
 
 function Rally:commit(index, spot)
@@ -275,7 +277,8 @@ function Rally:commit(index, spot)
     else
       info.outcome = "return"
       endTime = r.tc
-      info.next = { contact = a2, from = r.pt, h0 = r.hh, incoming = o.shotId, momentum = r.momentum }
+      info.next = { contact = a2, from = r.pt, h0 = r.hh, incoming = o.shotId, momentum = r.momentum,
+                    prep = r.prep }
       recv:moveTo(a2.bodyDest, a2.delay, r.speedMul)
       recv.pose = { state = a2.state, x = r.pt.x, y = r.pt.y, h = r.hh, stretch = a2.stretch }
     end

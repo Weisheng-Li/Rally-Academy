@@ -57,12 +57,13 @@ function AI.replyQuality(player, rr, incoming)
   local m = math.sqrt(rr.momentum.x ^ 2 + rr.momentum.y ^ 2)
   local depth = Court.depthOf(pt)
   local side = pt.x > 0.5 and 1 or (pt.x < -0.5 and -1 or 0)
-  local key = string.format("%s|%s|%d|%d|%s|%d|%d", depth, a.state, math.floor((a.stretch or 0) * 4 + 0.5),
-    math.floor(rr.hh * 10 + 0.5), incoming or "", side, math.floor(math.min(m, 3) / 0.4))
+  local key = string.format("%s|%s|%d|%d|%s|%d|%d|%d", depth, a.state, math.floor((a.stretch or 0) * 4 + 0.5),
+    math.floor(rr.hh * 10 + 0.5), incoming or "", side, math.floor(math.min(m, 3) / 0.4),
+    math.floor(math.min(rr.prep or 9, 1) * 20 + 0.5))
   player._replyCache = player._replyCache or {}
   local c = player._replyCache[key]
   if c then return c end
-  local ctx = { stats = player.stats, from = { x = pt.x, y = pt.y }, h0 = rr.hh, contact = a, incoming = incoming,
+  local ctx = { stats = player.stats, from = { x = pt.x, y = pt.y }, h0 = rr.hh, contact = a, incoming = incoming, prep = rr.prep,
                 momentum = m, maxSpeed = player:maxLaunchSpeed() }
   local best = 0
   for _, z in ipairs(Court.ZONES) do
@@ -89,7 +90,7 @@ function AI.readSpot(rally, d, o, brain)
 
   -- their options from there (their stats, their late/cross limits, their momentum)
   local nd = { hitterKey = oppKey, kind = "rally", contact = r.a2, from = r.pt, h0 = r.hh,
-               incoming = o.shotId, momentum = math.sqrt(r.momentum.x ^ 2 + r.momentum.y ^ 2) }
+               incoming = o.shotId, prep = r.prep, momentum = math.sqrt(r.momentum.x ^ 2 + r.momentum.y ^ 2) }
   nd.depth = Court.depthOf(nd.from)
   local opts = rally:_buildOptions(nd)
   local oppBrain = (not rally.human[oppKey] and opp.brain) or {}

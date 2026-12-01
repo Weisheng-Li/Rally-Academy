@@ -88,6 +88,16 @@ return {
   -- (x technique wobble: Lv1 lands ~90% of short serves, Lv2 ~98%, Lv3 and up ~100%)
   serveEase = 0.35,
   incomingMul = { smash = 1.25, drive = 1.10 },     -- returning fast shots is harder
+  -- Rushed: little time between reading the shot and meeting it (prep = flight to the contact
+  -- minus his reaction). No room to turn the racket for a cross shot (cross: extra wobble x(1 +
+  -- rush * k)) and no time to swing (power: share of max speed lost). rush is 0 at `calm` s of
+  -- prep or more, 1 at `full` s or less. Rules: tests/test_smash_rules.lua (rushed defence).
+  rush = {
+    calm = 0.60, full = 0.15,
+    cross = { block = 2.4, net = 2.4, drop = 2.4, drive = 1.8, flat_lift = 1.8, push_clear = 1.8,
+              lift = 60, clear = 60 },
+    power = { lift = 0.15, clear = 0.15, flat_lift = 0.15, drive = 0.15, push_clear = 0.15 },
+  },
 
   lowestContact = 0.2,       -- m: a shot meets where it passes him (smash defence) no lower than this
   earlySlack = 0.30,         -- arrive this many seconds before the shuttle = early

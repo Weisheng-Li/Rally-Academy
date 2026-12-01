@@ -78,7 +78,15 @@ end
 
 local function isSided(from) return math.abs(from.x) > 0.5 end
 
+-- How rushed a contact is, 0..1, from prep (s between reading the shot and meeting it; nil = calm).
+function Shots.rush(prep)
+  if not prep then return 0 end
+  local R = Data.rush
+  return math.max(0, math.min(1, (R.calm - prep) / (R.calm - R.full)))
+end
+
 -- ctx: { stats, from = ground pos, h0, contact = {state, stretch}, incoming = shotId|nil,
+--        prep = s to prepare after reading it (nil = calm, Shots.rush),
 --        momentum (unused by the shot), maxSpeed, court = landing area (optional) }
 function Shots.evaluate(ctx, target, shotId)
   local def = Data.types[shotId]
@@ -121,6 +129,19 @@ function Shots.evaluate(ctx, target, shotId)
   local crossMul = cross and tq("cross", lvl) or 1
   if cross then factor("Cross-court", string.format("wobble x%.2f", crossMul), "bad") end
 
+  -- Rushed (fast incoming shot, slow reaction): no room to go cross, no time to swing.
+  local rush = def.serve and 0 or Shots.rush(ctx.prep)
+  local R = Data.rush
+  local rushMul = 1
+  if cross and rush > 0 and R.cross[shotId] then
+    rushMul = 1 + rush * R.cross[shotId]
+    factor(string.format("Rushed cross (%.2f s to prepare)", ctx.prep), string.format("wobble x%.2f", rushMul), "bad")
+  end
+  local powerMul = 1 - rush * (R.power[shotId] or 0)
+  if powerMul < 0.999 then
+    factor("Rushed: no time to swing", string.format("power x%.2f", powerMul), "bad")
+  end
+
   -- Late (stretched): only straight and defensive shots are easy.
   local late = not def.serve and ctx.contact.state == "stretched"
   local lateMul = 1
@@ -138,7 +159,7 @@ function Shots.evaluate(ctx, target, shotId)
   end
   local serveMul = def.serve and Data.serveEase or 1
   if def.serve then factor("Serve (own toss)", string.format("wobble x%.2f", serveMul), "good") end
-  local mul = tech * tm * inc * crossMul * lateMul * serveMul * hrMul
+  local mul = tech * tm * inc * crossMul * rushMul * lateMul * serveMul * hrMul
 
   -- net-clearance shots float higher over the tape with a weak technique
   local spec = def.spec
@@ -162,7 +183,7 @@ function Shots.evaluate(ctx, target, shotId)
     return unavailable(string.format("Too low to smash (contact %.1f m)", h0))
   end
 
-  local maxV = ctx.maxSpeed
+  local maxV = ctx.maxSpeed * powerMul
   local sol
   if def.power then
     -- Hit at a set speed (smash: full power; drive: a share of it). A hard shot flies almost

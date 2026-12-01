@@ -138,6 +138,67 @@ return {
     t:ok(s >= 0.6, string.format("from mid-back: mean stretch %.2f", s))
   end,
 
+  ["rushed by a smash: straight block safe, cross block / drive risky, cross lift almost impossible"] = function(t)
+    local function replies(reaction)
+      local seed = 777
+      local function rng() seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 end
+      local hitter = Athlete.new(Athletes.level(6, "H"), -1)
+      local ctx = { stats = hitter.stats, from = { x = -1.8, y = -6.5 }, h0 = Shots.contactCeiling(hitter.stats),
+                    contact = { state = "ontime" }, momentum = 0, maxSpeed = hitter:maxLaunchSpeed() }
+      local ev = Shots.evaluate(ctx, { x = -1.85, y = 3.6 }, "smash")
+      local sum, cnt = {}, {}
+      for _ = 1, 120 do
+        local res = Shots.execute(ctx, ev, rng)
+        if res.outcome == "in" then
+          local d = Athlete.new(Athletes.level(6, "D"), 1)
+          if reaction then
+            local s = {}
+            for k, v in pairs(d.stats) do s[k] = v end
+            s.reaction, d.stats = reaction, s        -- a copy: the level table is shared
+          end
+          d.pos = { x = -0.3, y = Court.BASE_Y }
+          local r = Rally.receive(d, res.path, res.dt, res.landing, res.time)
+          if r.outcome == "return" then
+            local c2 = { stats = d.stats, from = r.pt, h0 = r.hh, contact = r.a2, incoming = "smash", prep = r.prep,
+                         momentum = 0, maxSpeed = d:maxLaunchSpeed() }
+            for _, z in ipairs(Court.ZONES) do
+              local e = Shots.evaluate(c2, Court.zonePos(z, -d.side), Shots.shotFor(r.hh, z.depth, d.stats, r.a2, r.pt))
+              local k = (e.cross and "cross " or "straight ") .. z.depth
+              sum[k] = (sum[k] or 0) + (e.available and e.success or 0)
+              cnt[k] = (cnt[k] or 0) + 1
+            end
+          end
+        end
+      end
+      local out = {}
+      for k, s in pairs(sum) do out[k] = s / cnt[k] end
+      return out
+    end
+    local m = replies()
+    local function pct(k) return string.format("%s %.0f%%", k, (m[k] or 0) * 100) end
+    t:ok(m["straight front"] >= 0.7, pct("straight front") .. ": a straight block is safe")
+    t:ok(m["straight back"] >= 0.9, pct("straight back"))
+    t:ok(m["cross front"] >= 0.35 and m["cross front"] <= 0.65, pct("cross front") .. ": a cross block is a gamble")
+    t:ok(m["cross mid"] >= 0.35 and m["cross mid"] <= 0.65, pct("cross mid") .. ": a cross drive is a gamble")
+    t:ok(m["cross back"] <= 0.15, pct("cross back") .. ": no time to swing a cross lift")
+    local slow = replies(5)                      -- the same player with a slower reaction
+    t:ok(slow["cross front"] < m["cross front"] - 0.05,
+      string.format("slower reaction, less room to cross (%.0f%% vs %.0f%%)", slow["cross front"] * 100, m["cross front"] * 100))
+  end,
+
+  ["plenty of time to prepare: no rush"] = function(t)
+    t:near(Shots.rush(nil), 0, 1e-12, "no prep given")
+    t:near(Shots.rush(Shots.data.rush.calm), 0, 1e-12, "calm")
+    t:near(Shots.rush(Shots.data.rush.full), 1, 1e-12, "full")
+    local st = stats(6)
+    local ctx = { stats = st, from = { x = 1.8, y = 5.6 }, h0 = 2.0, contact = { state = "ontime" }, momentum = 0,
+                  maxSpeed = Curve.at(S.power, 6) }
+    local calm = Shots.evaluate(ctx, { x = -1.85, y = -5.8 }, "clear")
+    ctx.prep = 2.0
+    local slow = Shots.evaluate(ctx, { x = -1.85, y = -5.8 }, "clear")
+    t:near(slow.success, calm.success, 1e-9, "a clear gives seconds: cross is as usual")
+  end,
+
   ["an elite drive is fast and flat: far mid-court in about half a second, between a clear and a smash"] = function(t)
     local st = stats(10)
     local function shot(id, from, h0, target)
