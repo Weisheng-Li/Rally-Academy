@@ -155,11 +155,28 @@ function AI.recoverySpot(rally, d, o, brain)
   return Court.basePos(hitter.side)
 end
 
+-- Defending a smash, a reply that he meets overhead in time to smash again just hands the
+-- attack back (a rushed lift lands short: the next smash comes from closer). 0..1: 1 when he
+-- would smash from mid-court, fading to 0 at the baseline, where a smash is no threat.
+AI.THREAT_NEAR, AI.THREAT_FAR = 3.5, 6.5     -- m from the net
+function AI.smashBack(rally, o, recv)
+  local ev = o.eval
+  if not (ev and ev.path and #ev.path > 2) then return 0 end
+  local r = rally.receive(recv, ev.path, Traj.config.dt, ev.path[#ev.path], ev.flight)
+  if r.outcome ~= "return" then return 0 end          -- a winner: pressure already counts it
+  if r.hh < Shots.data.types.smash.minContact or r.a2.state == "stretched" then return 0 end
+  local d = math.abs(r.pt.y)
+  return math.max(0, math.min(1, (AI.THREAT_FAR - d) / (AI.THREAT_FAR - AI.THREAT_NEAR)))
+end
+
 -- Returns option index (or nil if nothing is playable) and recovery spot.
+-- brain.initiative: against a smash, how much it fears giving the smasher another one (AI.smashBack).
 function AI.choose(rally, decision, rng, brain)
   brain = brain or {}
   local riskAversion = brain.riskAversion or 0.9
   local noise = brain.noise or 0.25
+  local wInit = decision.incoming == "smash" and brain.initiative or 0
+  local recv = rally.players[other(decision.hitterKey)]
 
   local bestIndex, bestScore
   for i, o in ipairs(decision.options) do
@@ -169,7 +186,8 @@ function AI.choose(rally, decision, rng, brain)
       if decision.kind == "serve" then
         score = p + rng() * 0.1
       else
-        score = p * pressure(o.receiver) - (1 - p) * riskAversion + rng() * noise
+        local back = wInit > 0 and wInit * AI.smashBack(rally, o, recv) or 0
+        score = p * (pressure(o.receiver) - back) - (1 - p) * riskAversion + rng() * noise
       end
       if not bestScore or score > bestScore then bestIndex, bestScore = i, score end
     end
