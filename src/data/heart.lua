@@ -8,8 +8,11 @@
 -- The floor is your own exertion: every second you spend above your rally's starting heart
 -- rate adds load (bpm x s), and the floor rises with it. The player being run around builds
 -- it fast; the one dictating from the centre builds it slowly.
--- Between rallies you only partly recover: the next rally starts higher after a hard one
--- (carry), and that extra fades over a few quieter points.
+-- Between rallies you never fully recover: a match is one game to 5, so fatigue is scaled up to
+-- matter in it. Every rally raises your starting heart rate for the rest of the match (it never
+-- comes back down): a fixed amount per rally plus more for a hard one (its load). At 5-5 an
+-- elite player starts each rally about where a top player is late in a hard three-game match
+-- (~90% of max between points), so fatigue is felt in every long rally.
 -- Above `onset` it starts to hurt: slower legs (top speed and split-step push-off), so you
 -- arrive later and are forced into longer lunges, and a shakier racket.
 return {
@@ -23,10 +26,11 @@ return {
 
   -- floor within the rally = rally start + loadFloor x load (load = bpm above start x s)
   loadFloor = 0.04,
-  -- next rally starts at start + carry; carry = carry x carryDecay + carryPerLoad x last load
-  carryPerLoad = 0.012,
-  carryDecay = 0.5,
-  carryMax = 25,       -- bpm
+  -- next rally starts at start + build; after each rally build += perRally x stamina cost +
+  -- buildPerLoad x its load, never more than buildMax
+  perRally = 2.5,      -- bpm
+  buildPerLoad = 0.02,
+  buildMax = 25,       -- bpm: start at most 175 (~92% of max)
 
   -- Stamina stat (1-10): x gain and lunge cost, x recover
   staminaCost = { [1] = 1.4, [5] = 1.0, [10] = 0.7 },

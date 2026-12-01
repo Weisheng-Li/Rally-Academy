@@ -32,7 +32,7 @@ function Athlete.new(def, side)
   self.pose = nil                  -- { state, x, y, h } contact the racket is reaching for (nil = ready)
   self.momentum = { x = 0, y = 0 } -- m/s carried on the floor
   self.hr, self.hrFloor = H.start, H.start   -- heart rate (bpm) and its floor this rally
-  self.hrStart, self.hrLoad, self.hrCarry = H.start, 0, 0   -- rally start, exertion, carried over
+  self.hrStart, self.hrLoad, self.hrBuild = H.start, 0, 0   -- rally start, exertion, match build-up
   return self
 end
 
@@ -62,11 +62,14 @@ function Athlete:hrWobbleMul() return 1 + H.wobbleAtMax * self:fatigue() ^ 1.5 e
 local function staminaCost(self) return Curve.at(H.staminaCost, lv(self, "stamina")) end
 local function staminaRecover(self) return Curve.at(H.staminaRecover, lv(self, "stamina")) end
 
--- New rally: you only partly recover. A hard last rally (lots of load) starts this one
--- higher; that extra fades over a few quieter points.
+-- New rally: you never fully recover. Every rally adds to the match build-up (more after a
+-- hard one, less with stamina); it never goes back down within the match.
 function Athlete:resetHeart()
-  self.hrCarry = math.min(H.carryMax, (self.hrCarry or 0) * H.carryDecay + H.carryPerLoad * (self.hrLoad or 0))
-  self.hrStart = math.min(H.max, H.start + self.hrCarry)
+  if self.hrPlayed then                    -- a rally was played since the last reset (heartStep)
+    self.hrBuild = math.min(H.buildMax, (self.hrBuild or 0) + H.perRally * staminaCost(self) + H.buildPerLoad * self.hrLoad)
+  end
+  self.hrPlayed = false
+  self.hrStart = math.min(H.max, H.start + (self.hrBuild or 0))
   self.hr, self.hrFloor, self.hrLoad = self.hrStart, self.hrStart, 0
 end
 
@@ -78,6 +81,7 @@ end
 
 -- One frame at `speed` m/s: sprinting raises it fast, jogging a little, standing lowers it.
 function Athlete:heartStep(dt, speed)
+  self.hrPlayed = true
   local u = math.min(1, speed / self:baseSpeed())
   local d = H.gain * u * u * staminaCost(self) - H.recover * (1 - u) * staminaRecover(self)
   self.hr = math.max(self.hrFloor, math.min(H.max, self.hr + d * dt))

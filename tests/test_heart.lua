@@ -42,19 +42,53 @@ return {
     t:ok(runner.hr >= floor - 1e-9, "can't rest below your floor mid-rally")
   end,
 
-  ["heart: a hard rally carries over into the next one, then fades"] = function(t)
+  ["heart: every rally builds up the match fatigue, more after a hard one, never back down"] = function(t)
     local a = athlete()
     for _ = 1, 20 do run(a, 0.5, a:baseSpeed()); run(a, 0.5, 0) end
     a:resetHeart()
     local after = a.hr
     t:ok(after > H.start + 3, string.format("next rally starts higher (%.0f)", after))
-    a:resetHeart()                                  -- a quiet rally (no load)
-    t:ok(a.hr < after and a.hr > H.start, "the extra fades")
-    for _ = 1, 10 do a:resetHeart() end
-    t:near(a.hr, H.start, 0.1, "fully recovered after a few quiet points")
+    run(a, 3, 0); a:resetHeart()                    -- a quiet rally (no load)
+    local quiet = a.hr
+    t:ok(quiet > after, "a quiet rally still adds a little")
+    t:ok(quiet - after < after - H.start, "less than a hard one")
+    local last = quiet
+    for _ = 1, 30 do
+      run(a, 3, 0); a:resetHeart()
+      t:ok(a.hr >= last - 1e-9, "never comes back down")
+      last = a.hr
+    end
+    t:near(a.hr, H.start + H.buildMax, 1e-9, "capped")
+    local fit, unfit = athlete(10), athlete(1)
+    run(fit, 3, 0); fit:resetHeart(); run(unfit, 3, 0); unfit:resetHeart()
+    t:ok(unfit.hr > fit.hr, "stamina slows the build-up")
     local b = athlete()
     local r = Rally.new({ players = { near = a, far = b }, server = "near", serverScore = 0, human = {} })
     t:near(b.hr, H.start, 1e-12, "a fresh player starts a rally at the start value")
+  end,
+
+  ["heart: at 5-5 an elite player starts rallies near 90% of max (late in a hard match)"] = function(t)
+    local Match = require("src.core.match")
+    local Athletes = require("src.data.athletes")
+    local seed = 7
+    local function rng() seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 end
+    local sum, n = 0, 0
+    for _ = 1, 4 do
+      local m = Match.new({ near = Athletes.level(6), far = Athletes.level(6), human = {}, rng = rng, server = "near" })
+      local guard = 0
+      while not m.over and m.score.near + m.score.far < 10 do
+        m:update(1 / 30); m:drainEvents()
+        guard = guard + 1
+        assert(guard < 30 * 60 * 30, "match did not reach 10 points")
+      end
+      if not m.over then
+        m:update(1 / 30)                          -- the 11th rally has started
+        sum, n = sum + m.rally.players.near.hrStart + m.rally.players.far.hrStart, n + 2
+      end
+    end
+    t:ok(n > 0, "some matches reached 5-5")
+    local hr = sum / math.max(1, n)
+    t:ok(hr >= 0.87 * H.max and hr <= 0.93 * H.max, string.format("start at 5-5: %.0f bpm (%.0f%%)", hr, hr / H.max * 100))
   end,
 
   ["heart: past the onset you move slower and shake more; below it nothing changes"] = function(t)
