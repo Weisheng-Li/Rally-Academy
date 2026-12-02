@@ -929,14 +929,131 @@ local function floorRect(cam, x, y, hx, hy)
   return pts
 end
 
--- Warm, bright gym: wood plank floor, beige panelled wall with white trim, big windows,
--- coloured mats, a plant, a gym ball and coloured dumbbells.
+-- Gym equipment is drawn icon style: a dark outline, two tones and a highlight pixel.
+local function lighten(c, f) return { c[1] + (1 - c[1]) * f, c[2] + (1 - c[2]) * f, c[3] + (1 - c[3]) * f } end
+local function px(v) return math.floor(v + 0.5) end
+
+-- Convex hull of a flat point list (returned flat): the silhouette of a projected box.
+local function hull(p)
+  local pts = {}
+  for i = 1, #p, 2 do pts[#pts + 1] = { p[i], p[i + 1] } end
+  table.sort(pts, function(a, b) return a[1] < b[1] or (a[1] == b[1] and a[2] < b[2]) end)
+  local function cross(o, a, b) return (a[1] - o[1]) * (b[2] - o[2]) - (a[2] - o[2]) * (b[1] - o[1]) end
+  local lo, up = {}, {}
+  for _, q in ipairs(pts) do
+    while #lo >= 2 and cross(lo[#lo - 1], lo[#lo], q) <= 0 do table.remove(lo) end
+    lo[#lo + 1] = q
+  end
+  for i = #pts, 1, -1 do
+    local q = pts[i]
+    while #up >= 2 and cross(up[#up - 1], up[#up], q) <= 0 do table.remove(up) end
+    up[#up + 1] = q
+  end
+  table.remove(lo); table.remove(up)
+  local out = {}
+  for _, q in ipairs(lo) do out[#out + 1] = q[1]; out[#out + 1] = q[2] end
+  for _, q in ipairs(up) do out[#out + 1] = q[1]; out[#out + 1] = q[2] end
+  return out
+end
+
+-- box() with a dark outline round its silhouette.
+local function obox(cam, x, y, hx, hy, h, top, side, z0)
+  box(cam, x, y, hx, hy, h, top, side, z0)
+  local pts = {}
+  for _, c in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
+    for _, z in ipairs({ z0 or 0, h }) do
+      local sx, sy = proj(cam, x + c[1] * hx, y + c[2] * hy, z)
+      pts[#pts + 1] = sx; pts[#pts + 1] = sy
+    end
+  end
+  local hl = hull(pts)
+  if #hl >= 6 then
+    Draw.color(TC.outline)
+    love.graphics.polygon("line", hl)
+  end
+end
+
+-- A line w px thick with a 1 px dark outline.
+local function oline(w, col, ...)
+  Draw.color(TC.outline)
+  love.graphics.setLineWidth(w + 2)
+  love.graphics.line(...)
+  Draw.color(col)
+  love.graphics.setLineWidth(w)
+  love.graphics.line(...)
+  love.graphics.setLineWidth(1)
+end
+
+-- Outlined pixel rectangle; hi: a lighter top row and a darker bottom row.
+local function orect(x, y, w, h, col, hi)
+  x, y, w, h = px(x), px(y), math.max(1, px(w)), math.max(1, px(h))
+  Draw.color(TC.outline)
+  love.graphics.rectangle("fill", x - 1, y - 1, w + 2, h + 2)
+  Draw.color(col)
+  love.graphics.rectangle("fill", x, y, w, h)
+  if hi and h >= 3 then
+    Draw.color(lighten(col, 0.35))
+    love.graphics.rectangle("fill", x, y, w, 1)
+    Draw.color(shade(col, 0.7))
+    love.graphics.rectangle("fill", x, y + h - 1, w, 1)
+  end
+end
+
+-- A dumbbell lying sideways, centre (cx, cy) on screen; k px per metre.
+local function dumbbellIcon(cx, cy, k, head, len)
+  local L = (len or 0.36) * k
+  local hw, hh = math.max(2, 0.07 * k), math.max(4, 0.14 * k)
+  local bar = math.max(1, 0.03 * k)
+  orect(cx - L / 2 + hw, cy - bar / 2, L - 2 * hw, bar, TC.chrome)
+  orect(cx - L / 2, cy - hh / 2, hw, hh, head, true)
+  orect(cx + L / 2 - hw, cy - hh / 2, hw, hh, head, true)
+end
+
+-- A dumbbell seen end-on on a rack: a hex head with a chrome hub.
+local function hexHead(cx, cy, r, col)
+  local pts, rim = {}, {}
+  for i = 0, 5 do
+    local a = math.pi / 6 + i * math.pi / 3
+    pts[#pts + 1] = cx + math.cos(a) * r; pts[#pts + 1] = cy + math.sin(a) * r
+    rim[#rim + 1] = cx + math.cos(a) * (r + 1); rim[#rim + 1] = cy + math.sin(a) * (r + 1)
+  end
+  Draw.color(TC.outline)
+  love.graphics.polygon("fill", rim)
+  Draw.color(col)
+  love.graphics.polygon("fill", pts)
+  Draw.color(lighten(col, 0.3))
+  love.graphics.rectangle("fill", px(cx - r * 0.55), px(cy - r * 0.6), 2, 1)
+  Draw.color(TC.chrome)
+  love.graphics.rectangle("fill", px(cx) - 1, px(cy) - 1, 2, 2)
+end
+
+-- A kettlebell standing at floor point (x, y).
+local function kettlebellIcon(x, y, k, col)
+  local r = math.max(4, 0.14 * k)
+  local cy = y - r
+  local hw, top = math.max(8, r * 1.7), cy - r * 2.0      -- handle: two posts and a grip
+  orect(x - hw / 2, top, hw, 2, col)
+  orect(x - hw / 2, top, 2, r, col)
+  orect(x + hw / 2 - 2, top, 2, r, col)
+  Draw.color(TC.outline)
+  love.graphics.circle("fill", x, cy, r + 1)
+  love.graphics.rectangle("fill", px(x - r * 0.8) - 1, px(y - 2), px(r * 1.6) + 2, 3)
+  Draw.color(col)
+  love.graphics.circle("fill", x, cy, r)
+  love.graphics.rectangle("fill", px(x - r * 0.8), px(y - 2), px(r * 1.6), 1)
+  Draw.color(lighten(col, 0.35))
+  love.graphics.rectangle("fill", px(x - r * 0.5), px(cy - r * 0.5), 2, 2)
+end
+
+-- Gym with a training-hall feel: wood floor, slate block walls, a dark ceiling with a duct
+-- and lamps, tall steel-framed windows; equipment drawn icon style (gymLook, training.colors).
 function View:drawGymRoom(s, items)
   local cam = self.cam
   local HD = Court.HALF_WIDTH_DOUBLES
   local L = Court.LENGTH
   local wy = GS.wallY
   local G = TL.gymLook
+  local W = Layout.width
   -- wood floor: planks run across the screen, seams staggered row by row
   local a1, a2 = proj(cam, -HD - 8, wy, 0)
   local b1, b2 = proj(cam, HD + 8, wy, 0)
@@ -961,61 +1078,85 @@ function View:drawGymRoom(s, items)
       love.graphics.line(s1, s2, t1, t2)
     end
   end
-  -- back wall: beige panels, white crown trim, dark baseboard
-  Draw.color(TC.wall)
-  love.graphics.rectangle("fill", 0, 0, Layout.width, a2)
-  Draw.color(TC.wallStripe)
-  for x = -HD - 8, HD + 8, G.panel * 2 do
-    local p1 = proj(cam, x, wy, 0)
-    local p2 = proj(cam, x + G.panel, wy, 0)
-    love.graphics.rectangle("fill", p1, 0, p2 - p1, a2)
+  -- back wall: slate concrete blocks, courses staggered, a dark rubber skirting
+  Draw.color(TC.gymWall)
+  love.graphics.rectangle("fill", 0, 0, W, a2)
+  local _, ceilY = proj(cam, 0, wy, G.ceilZ)
+  Draw.color(TC.gymWallLine)
+  local course = 0
+  for z = 0, G.ceilZ, G.block.h do
+    course = course + 1
+    local _, lyLow = proj(cam, 0, wy, z)
+    local _, lyHigh = proj(cam, 0, wy, z + G.block.h)
+    love.graphics.rectangle("fill", 0, px(lyLow), W, 1)
+    for x = -HD - 8 + (course % 2) * G.block.w / 2, HD + 8, G.block.w do
+      local bx = proj(cam, x, wy, z)
+      love.graphics.rectangle("fill", px(bx), px(lyHigh), 1, px(lyLow) - px(lyHigh))
+    end
   end
-  local _, topY = proj(cam, 0, wy, G.wallTop)
-  Draw.color(TC.wallTrim)
-  love.graphics.rectangle("fill", 0, topY - 5, Layout.width, 5)
-  Draw.color(TC.baseboard)
-  love.graphics.rectangle("fill", 0, a2 - 4, Layout.width, 4)
-  -- windows: light blue glass, white frames, a glare stripe
+  Draw.color(TC.gymBase)
+  love.graphics.rectangle("fill", 0, px(a2) - 4, W, 4)
+  -- ceiling: dark, a steel beam along the wall top, a ribbed duct and a row of lamps
+  Draw.color(TC.gymCeiling)
+  love.graphics.rectangle("fill", 0, 0, W, px(ceilY))
+  orect(-2, ceilY - 4, W + 4, 4, TC.gymBeam, true)
+  local dTop = px(ceilY * 0.45)
+  orect(-2, dTop, W + 4, 7, TC.gymDuct, true)
+  Draw.color(shade(TC.gymDuct, 0.75))
+  for x = 6, W, 18 do love.graphics.rectangle("fill", x, dTop, 1, 7) end
+  for _, lx in ipairs(G.lamps) do
+    local x = proj(cam, lx, wy, G.ceilZ)
+    orect(x - 9, ceilY - 11, 18, 3, TC.gymLamp)
+    love.graphics.setColor(TC.gymLamp[1], TC.gymLamp[2], TC.gymLamp[3], 0.08)
+    love.graphics.polygon("fill", x - 9, ceilY - 8, x + 9, ceilY - 8, x + 30, a2, x - 30, a2)
+  end
+  -- windows: tall, steel frames, cool glass, a glare stripe, three panes high
   for _, w in ipairs(G.windows) do
-    local w1x, w1y = proj(cam, w.x1, wy, 2.4)
-    local w2x, w2y = proj(cam, w.x2, wy, 1.3)
-    Draw.color(TC.glass)
+    local w1x, w1y = proj(cam, w.x1, wy, G.windowZ[2])
+    local w2x, w2y = proj(cam, w.x2, wy, G.windowZ[1])
+    w1x, w1y, w2x, w2y = px(w1x), px(w1y), px(w2x), px(w2y)
+    Draw.color(TC.gymFrame)
+    love.graphics.rectangle("fill", w1x - 2, w1y - 2, w2x - w1x + 4, w2y - w1y + 5)
+    Draw.color(TC.gymGlass)
     love.graphics.rectangle("fill", w1x, w1y, w2x - w1x, w2y - w1y)
-    love.graphics.setColor(1, 1, 1, 0.5)
-    love.graphics.polygon("fill", w1x + 6, w2y, w1x + 12, w2y, w1x + 26, w1y, w1x + 20, w1y)
-    Draw.color(TC.wallTrim)
-    love.graphics.setLineWidth(2)
-    love.graphics.rectangle("line", w1x, w1y, w2x - w1x, w2y - w1y)
-    love.graphics.line((w1x + w2x) / 2, w1y, (w1x + w2x) / 2, w2y)
-    love.graphics.setLineWidth(1)
+    love.graphics.setColor(1, 1, 1, 0.35)
+    love.graphics.polygon("fill", w1x + 4, w2y, w1x + 10, w2y, w1x + 24, w1y, w1x + 18, w1y)
+    Draw.color(TC.gymFrame)
+    local mx = px((w1x + w2x) / 2)
+    love.graphics.rectangle("fill", mx - 1, w1y, 2, w2y - w1y)
+    for i = 1, 2 do
+      love.graphics.rectangle("fill", w1x, px(w1y + (w2y - w1y) * i / 3), w2x - w1x, 1)
+    end
+    orect(w1x - 3, w2y + 2, w2x - w1x + 6, 2, TC.gymSill)
   end
-  -- mirror
+  -- mirror in a steel frame
   local m1x, m1y = proj(cam, GS.mirror.x1, wy, 2.2)
   local m2x, m2y = proj(cam, GS.mirror.x2, wy, 0.3)
+  Draw.color(TC.gymFrame)
+  love.graphics.rectangle("fill", px(m1x) - 2, px(m1y) - 2, px(m2x) - px(m1x) + 4, px(m2y) - px(m1y) + 4)
   Draw.color(TC.mirror)
-  love.graphics.rectangle("fill", m1x, m1y, m2x - m1x, m2y - m1y)
+  love.graphics.rectangle("fill", px(m1x), px(m1y), px(m2x) - px(m1x), px(m2y) - px(m1y))
   love.graphics.setColor(1, 1, 1, 0.35)
   love.graphics.line(m1x + 6, m2y - 4, m1x + 20, m1y + 4)
   love.graphics.line(m1x + 12, m2y - 4, m1x + 26, m1y + 4)
-  Draw.color(TC.wallTrim)
-  love.graphics.rectangle("line", m1x, m1y, m2x - m1x, m2y - m1y)
+  -- air conditioner above the mirror
+  local acx, acy = proj(cam, G.ac.x, wy, G.ac.z)
+  orect(acx - 22, acy, 44, 11, TC.gymAc, true)
+  Draw.color(shade(TC.gymAc, 0.6))
+  for i = 0, 2 do love.graphics.rectangle("fill", px(acx) - 18, px(acy) + 4 + i * 2, 36, 1) end
   -- poster (trophy) and the speaker
-  local px, py = proj(cam, G.poster.x, wy, 1.9)
+  local ppx, ppy = proj(cam, G.poster.x, wy, 1.9)
   local k = Figure.scale(cam, 0, wy)
   local pw, ph = 0.5 * k / cam.hs * 0.6, 0.6 * k
-  Draw.color(TC.wallTrim)
-  love.graphics.rectangle("fill", px - pw / 2 - 1, py - 1, pw + 2, ph + 2)
-  Draw.color(TC.poster)
-  love.graphics.rectangle("fill", px - pw / 2, py, pw, ph)
+  orect(ppx - pw / 2, ppy, pw, ph, TC.poster)
   Draw.color(TC.trophy)
-  love.graphics.rectangle("fill", px - 2, py + ph * 0.3, 4, ph * 0.35)
-  love.graphics.rectangle("fill", px - 3, py + ph * 0.7, 6, 2)
+  love.graphics.rectangle("fill", px(ppx) - 2, px(ppy + ph * 0.3), 4, px(ph * 0.35))
+  love.graphics.rectangle("fill", px(ppx) - 3, px(ppy + ph * 0.7), 6, 2)
   local sx, sy = proj(cam, GS.speaker.x, wy, 2.3)
-  Draw.color(TC.dark)
-  love.graphics.rectangle("fill", sx - 4, sy, 8, 11)
+  orect(sx - 4, sy, 8, 11, TC.dark)
   Draw.color(TC.metal)
   love.graphics.circle("line", sx, sy + 7, 2.5)
-  -- floor mats: red rug, rubber pad under the rack, chequered tiles at the skipping spot,
+  -- floor mats: rubber zone, rubber pad under the rack, chequered tiles at the skipping spot,
   -- blue stretching mat
   Draw.color(TC.rug)
   love.graphics.polygon("fill", floorRect(cam, G.rug.x, G.rug.y, G.rug.hx, G.rug.hy))
@@ -1040,24 +1181,22 @@ function View:drawGymRoom(s, items)
   for _, d in ipairs(G.floorWeights) do
     local x, y = proj(cam, d.x, d.y, 0)
     local kk = Figure.scale(cam, d.x, d.y)
-    Draw.color(TC[d.color])
     if d.kettle then
-      love.graphics.circle("fill", x, y - 0.12 * kk, 0.13 * kk)
-      love.graphics.circle("line", x, y - 0.28 * kk, 0.07 * kk)
+      kettlebellIcon(x, y, kk, TC[d.color])
     else
-      love.graphics.rectangle("fill", x - 0.16 * kk, y - 0.1 * kk, 0.08 * kk, 0.1 * kk)
-      love.graphics.rectangle("fill", x + 0.08 * kk, y - 0.1 * kk, 0.08 * kk, 0.1 * kk)
-      Draw.color(TC.metal)
-      love.graphics.line(x - 0.08 * kk, y - 0.05 * kk, x + 0.08 * kk, y - 0.05 * kk)
+      dumbbellIcon(x, y - 0.07 * kk, kk, TC[d.color], 0.34)
     end
   end
   -- plant and gym ball (depth sorted with the athlete)
   local P = G.plant
   items[#items + 1] = { y = P.y, draw = function()
-    box(cam, P.x, P.y, 0.2, 0.2, 0.45, TC.potTop, TC.pot)
+    obox(cam, P.x, P.y, 0.2, 0.2, 0.45, TC.potTop, TC.pot)
     local x, y = proj(cam, P.x, P.y, 0.45)
     local kk = Figure.scale(cam, P.x, P.y)
-    for i, l in ipairs({ { 0, -0.45, 0.22 }, { -0.16, -0.3, 0.17 }, { 0.17, -0.32, 0.17 }, { 0.02, -0.68, 0.15 } }) do
+    local leaves = { { 0, -0.45, 0.22 }, { -0.16, -0.3, 0.17 }, { 0.17, -0.32, 0.17 }, { 0.02, -0.68, 0.15 } }
+    Draw.color(TC.outline)
+    for _, l in ipairs(leaves) do love.graphics.circle("fill", x + l[1] * kk, y + l[2] * kk, l[3] * kk + 1) end
+    for i, l in ipairs(leaves) do
       Draw.color(i % 2 == 0 and TC.leafDark or TC.leaf)
       love.graphics.circle("fill", x + l[1] * kk, y + l[2] * kk, l[3] * kk)
     end
@@ -1069,16 +1208,20 @@ function View:drawGymRoom(s, items)
     local r = Bl.r * kk
     Draw.color(C.shadow)
     love.graphics.ellipse("fill", x, y, r, r * 0.3)
+    Draw.color(TC.outline)
+    love.graphics.circle("fill", x, y - r, r + 1)
     Draw.color(TC.ball)
     love.graphics.circle("fill", x, y - r, r)
+    Draw.color(shade(TC.ball, 0.75))
+    love.graphics.arc("fill", x, y - r, r, 0.2, math.pi - 0.2)
     love.graphics.setColor(1, 1, 1, 0.45)
     love.graphics.circle("fill", x - r * 0.35, y - r * 1.35, r * 0.25)
   end }
 
-  -- treadmill: deck along x, console at the +x end
+  -- treadmill: deck along x, side uprights and a handlebar with the console at the +x end
   local Tm = GS.treadmill
   items[#items + 1] = { y = Tm.y - 0.3, draw = function()
-    box(cam, Tm.x, Tm.y, 0.95, 0.38, 0.18, TC.dark, shade(TC.metal, 0.5))
+    obox(cam, Tm.x, Tm.y, 0.95, 0.38, 0.18, TC.dark, shade(TC.metal, 0.5))
     local a = s.activity
     local run = (a.name == "treadmill" or a.name == "sprint") and self.arrived
     love.graphics.setColor(1, 1, 1, 0.18)
@@ -1088,49 +1231,69 @@ function View:drawGymRoom(s, items)
       local x2, y2 = proj(cam, Tm.x - 0.9 + u * 1.8, Tm.y + 0.3, 0.18)
       love.graphics.line(x1, y1, x2, y2)
     end
-    local px, py = proj(cam, Tm.x + 0.9, Tm.y, 0.18)
-    local qx, qy = proj(cam, Tm.x + 0.9, Tm.y, 1.25)
-    Draw.color(TC.metal)
-    love.graphics.setLineWidth(2)
-    love.graphics.line(px, py, qx, qy)
-    love.graphics.setLineWidth(1)
-    Draw.color(TC.dark)
-    love.graphics.rectangle("fill", qx - 7, qy - 4, 12, 6)
-    if run then Draw.color(C.good); love.graphics.rectangle("fill", qx - 5, qy - 3, 4, 2) end
+    for _, dy in ipairs({ -0.34, 0.34 }) do
+      local p1x, p1y = proj(cam, Tm.x + 0.85, Tm.y + dy, 0.18)
+      local p2x, p2y = proj(cam, Tm.x + 0.85, Tm.y + dy, 1.15)
+      oline(2, TC.rackFrame, p1x, p1y, p2x, p2y)
+    end
+    local h1x, h1y = proj(cam, Tm.x + 0.85, Tm.y - 0.34, 1.15)
+    local h2x, h2y = proj(cam, Tm.x + 0.85, Tm.y + 0.34, 1.15)
+    oline(2, TC.rackFrame, h1x, h1y, h2x, h2y)
+    local qx, qy = proj(cam, Tm.x + 0.85, Tm.y, 1.2)
+    orect(qx - 8, qy - 6, 14, 7, TC.dark)
+    Draw.color(run and C.good or TC.screen)
+    love.graphics.rectangle("fill", px(qx) - 6, px(qy) - 4, 10, 3)
   end }
-  -- squat rack: two posts and a bar rest
+  -- squat rack: outlined posts on feet, a top bar, J-hooks and a loaded bar resting on them
   local R = GS.rack
   items[#items + 1] = { y = R.y, draw = function()
-    Draw.color(TC.metal)
     for _, dx in ipairs({ -0.75, 0.75 }) do
-      local x1, y1 = proj(cam, R.x + dx, R.y, 0)
+      obox(cam, R.x + dx, R.y, 0.08, 0.35, 0.05, TC.rackFrame, shade(TC.rackFrame, 0.6))
+      local x1, y1 = proj(cam, R.x + dx, R.y, 0.05)
       local x2, y2 = proj(cam, R.x + dx, R.y, 2.3)
-      love.graphics.setLineWidth(2)
-      love.graphics.line(x1, y1, x2, y2)
+      oline(3, TC.rackFrame, x1, y1, x2, y2)
     end
     local x1, y1 = proj(cam, R.x - 0.75, R.y, 2.3)
     local x2, y2 = proj(cam, R.x + 0.75, R.y, 2.3)
-    love.graphics.line(x1, y1, x2, y2)
-    love.graphics.setLineWidth(1)
+    oline(2, TC.rackFrame, x1, y1, x2, y2)
+    local kk = Figure.scale(cam, R.x, R.y)
+    local hx1, hy1 = proj(cam, R.x - 0.75, R.y + 0.1, 1.4)
+    local hx2 = proj(cam, R.x + 0.75, R.y + 0.1, 1.4)
+    orect(hx1 + 1, hy1 - 1, 3, 3, TC.dark)
+    orect(hx2 - 4, hy1 - 1, 3, 3, TC.dark)
     if s.activity.name ~= "squat" or not self.arrived then      -- bar resting on the hooks
-      local h1x, h1y = proj(cam, R.x - 0.9, R.y + 0.1, 1.4)
-      local h2x = proj(cam, R.x + 0.9, R.y + 0.1, 1.4)
-      love.graphics.setLineWidth(2)
-      love.graphics.line(h1x, h1y, h2x, h1y)
-      love.graphics.setLineWidth(1)
-      Draw.color(TC.dark)
-      love.graphics.rectangle("fill", h1x - 1, h1y - 5, 3, 10)
-      love.graphics.rectangle("fill", h2x - 2, h1y - 5, 3, 10)
+      local b1x = proj(cam, R.x - 1.0, R.y + 0.1, 1.4)
+      local b2x = proj(cam, R.x + 1.0, R.y + 0.1, 1.4)
+      orect(b1x, hy1 - 1, b2x - b1x, 2, TC.chrome)
+      local ph, pw = 0.42 * kk, math.max(2, 0.05 * kk)
+      for _, side in ipairs({ -1, 1 }) do
+        local base = side < 0 and (b1x + 0.1 * kk) or (b2x - 0.1 * kk)
+        orect(base - pw / 2, hy1 - ph / 2, pw, ph, TC.plate, true)
+        orect(base - side * pw * 1.4 - pw / 2, hy1 - ph * 0.35, pw, ph * 0.7, TC.plateRed, true)
+      end
     end
   end }
-  -- dumbbell rack
+  -- dumbbell rack: an A-frame, two shelves of hex dumbbells seen end-on
   local Db = GS.dumbbells
   items[#items + 1] = { y = Db.y, draw = function()
-    box(cam, Db.x, Db.y, 0.5, 0.25, 0.6, shade(TC.metal, 0.7), shade(TC.metal, 0.45))
-    Draw.color(TC.dark)
-    for i = -2, 2 do
-      local x, y = proj(cam, Db.x + i * 0.18, Db.y, 0.6)
-      love.graphics.rectangle("fill", x - 2, y - 3, 4, 3)
+    local kk = Figure.scale(cam, Db.x, Db.y)
+    for _, sx in ipairs({ -0.55, 0.55 }) do
+      local fx, fy = proj(cam, Db.x + sx, Db.y + 0.22, 0)
+      local bx, by = proj(cam, Db.x + sx, Db.y - 0.22, 0)
+      local tx, ty = proj(cam, Db.x + sx, Db.y, 0.85)
+      oline(2, TC.rackFrame, bx, by, tx, ty)
+      oline(2, TC.rackFrame, fx, fy, tx, ty)
+    end
+    for _, t in ipairs(G.dbRack) do
+      local x1, y1 = proj(cam, Db.x - 0.6, Db.y + t.dy, t.z)
+      local x2, y2 = proj(cam, Db.x + 0.6, Db.y + t.dy, t.z)
+      oline(2, TC.rackFrame, x1, y1, x2, y2)
+      local r = t.r * kk
+      for i = 1, t.n do
+        local u = (i - 0.5) / t.n
+        local hx, hy = proj(cam, Db.x - 0.5 + u * 1.0, Db.y + t.dy, t.z)
+        hexHead(hx, hy - r - 2, r, TC[t.color])
+      end
     end
   end }
   -- weight bench: padded top on two metal legs (floor shows underneath)
@@ -1138,23 +1301,33 @@ function View:drawGymRoom(s, items)
   items[#items + 1] = { y = Bn.y - 0.2, draw = function()
     local B = TL.gymLook.bench
     for _, dx in ipairs({ -B.legX, B.legX }) do
-      box(cam, Bn.x + dx, Bn.y, 0.04, B.hy, 0.04, TC.metal, shade(TC.metal, 0.6))          -- foot bar
-      box(cam, Bn.x + dx, Bn.y, 0.035, 0.035, B.padZ, TC.metal, shade(TC.metal, 0.75))      -- post
+      obox(cam, Bn.x + dx, Bn.y, 0.04, B.hy, 0.04, TC.metal, shade(TC.metal, 0.6))          -- foot bar
+      obox(cam, Bn.x + dx, Bn.y, 0.035, 0.035, B.padZ, TC.metal, shade(TC.metal, 0.75))      -- post
     end
     box(cam, Bn.x, Bn.y, B.hx, B.hy * 0.7, B.padZ + 0.03, TC.metal, shade(TC.metal, 0.5), B.padZ)  -- frame
-    box(cam, Bn.x, Bn.y, B.hx, B.hy, B.top, TC.pad, TC.padSide, B.padZ + 0.03)
+    obox(cam, Bn.x, Bn.y, B.hx, B.hy, B.top, TC.pad, TC.padSide, B.padZ + 0.03)
     local x1, y1 = proj(cam, Bn.x - B.hx * 0.35, Bn.y - B.hy, B.top)
     local x2, y2 = proj(cam, Bn.x - B.hx * 0.35, Bn.y + B.hy, B.top)
     Draw.color(TC.padSide)
     love.graphics.line(x1, y1, x2, y2)                                                      -- seam
+    local h1x, h1y = proj(cam, Bn.x - B.hx + 0.08, Bn.y - B.hy, B.top)
+    local h2x = proj(cam, Bn.x + B.hx - 0.3, Bn.y - B.hy, B.top)
+    Draw.color(lighten(TC.pad, 0.3))
+    love.graphics.rectangle("fill", px(h1x), px(h1y) + 1, px(h2x - h1x), 1)                  -- sheen
   end }
-  -- water cooler
+  -- water cooler: grey cabinet, a blue bottle with a highlight and a cap
   local Co = GS.cooler
   items[#items + 1] = { y = Co.y, draw = function()
-    box(cam, Co.x, Co.y, 0.22, 0.22, 0.95, shade(TC.metal, 0.9), shade(TC.metal, 0.6))
+    obox(cam, Co.x, Co.y, 0.22, 0.22, 0.95, TC.coolerTop, TC.cooler)
+    local kk = Figure.scale(cam, Co.x, Co.y)
     local x, y = proj(cam, Co.x, Co.y, 0.95)
-    Draw.color(TC.water, 0.8)
-    love.graphics.rectangle("fill", x - 4, y - 12, 8, 12)
+    local bw, bh = 0.26 * kk, 0.36 * kk
+    orect(x - bw / 2, y - bh, bw, bh, TC.water, true)
+    love.graphics.setColor(1, 1, 1, 0.55)
+    love.graphics.rectangle("fill", px(x - bw / 2) + 1, px(y - bh) + 2, 1, px(bh) - 4)
+    orect(x - bw / 4, y - bh - 3, bw / 2, 2, TC.cap)
+    local tx, ty = proj(cam, Co.x, Co.y + 0.22, 0.7)
+    orect(tx - 1, ty, 3, 2, TC.cap)                                                         -- tap
   end }
 end
 
