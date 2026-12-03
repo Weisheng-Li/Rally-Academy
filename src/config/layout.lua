@@ -119,8 +119,8 @@ return {
       shopSign = { x1 = -7.2, x2 = -4.6 }, shoes = { -8.8, -8.25, -7.7 },
       sofa = { hx = 0.28, hy = 0.75, seat = 0.42, back = 0.85, backT = 0.14, arm = 0.6, armT = 0.14 },   -- half sizes (long along y), heights, thicknesses
     },
-    -- gym decoration (metres): plank width/length, wall top, ceiling, blocks, lamps, windows,
-    -- AC, dumbbell rack shelves, poster, rubber zone, chequered tiles (skipping spot), plant, ball, weights
+    -- gym decoration (metres): plank width/length, wall panel width, trim height, windows,
+    -- poster, red rug, chequered tiles (skipping spot), plant, gym ball, loose weights
     -- courtside bench (m): seat half sizes (long along y), seat height + thickness, legs at
     -- +-legY; racket bag (centre y offset, half sizes, height) and the bottle's y offset
     courtBench = { hx = 0.22, hy = 0.85, seat = 0.42, thick = 0.07, legY = 0.65, clear = 0.35,   -- clear: he walks round it this far off
@@ -128,35 +128,23 @@ return {
                            roundBottom = 0.03, dir = { x = 0.8, y = 0.6 } },   -- dir: its length, on the ground
                    bottleY = 0.6 },
     gymLook = {
-      plank = 0.45, plankLen = 2.4, wallTop = 2.9,
-      ceilZ = 3.8, block = { w = 0.8, h = 0.3 },                 -- ceiling height, concrete block size (m)
-      lamps = { -4.0, -1.0, 2.0, 5.0 },                           -- x of the ceiling lamps
-      windows = { { x1 = -4.9, x2 = -3.4 }, { x1 = -3.0, x2 = -1.6 } }, windowZ = { 0.7, 2.7 },
-      ac = { x = 2.3, z = 2.75 },                                 -- air conditioner (bottom edge height)
-      dbRack = { { dy = -0.12, z = 0.66, n = 3, r = 0.11, color = "plate" },   -- back (top) shelf
-                 { dy = 0.12, z = 0.30, n = 4, r = 0.12, color = "plate" } },  -- front shelf
+      plank = 0.45, plankLen = 2.4, panel = 0.35, wallTop = 2.9,
+      windows = { { x1 = -4.9, x2 = -3.4 }, { x1 = -3.0, x2 = -1.6 } },
       poster = { x = -1.05 },
       rug = { x = 2.5, y = 0.9, hx = 1.0, hy = 0.7 },
       tiles = { x = 0.3, y = 2.4, n = 4, size = 0.5 },
       plant = { x = -4.4, y = 0.6 }, ball = { x = 3.9, y = 2.4, r = 0.33 },
       bench = { hx = 0.7, hy = 0.18, legX = 0.5, padZ = 0.36, top = 0.45 },   -- pad from padZ up to top (m)
       floorWeights = { { x = -0.4, y = 4.7, color = "dbRed" }, { x = -0.2, y = 5.0, color = "dbBlue" },
-                       { x = 4.4, y = 0.3, color = "plate", kettle = true } },
+                       { x = 3.7, y = 0.1, color = "dark", kettle = true } },
     },
     colors = {
-      -- gym: warm wood floor, slate block walls, dark ceiling; equipment icon style (outline)
-      gymFloor = { 0.76, 0.53, 0.32 }, gymFloorLight = { 0.81, 0.58, 0.36 }, gymFloorLine = { 0.58, 0.39, 0.23 },
-      gymWall = { 0.45, 0.51, 0.56 }, gymWallLine = { 0.39, 0.44, 0.49 }, gymBase = { 0.20, 0.21, 0.24 },
-      gymCeiling = { 0.15, 0.16, 0.19 }, gymBeam = { 0.32, 0.34, 0.39 }, gymDuct = { 0.55, 0.58, 0.63 },
-      gymLamp = { 1.0, 0.95, 0.80 }, gymFrame = { 0.20, 0.23, 0.27 }, gymGlass = { 0.56, 0.75, 0.90 },
-      gymSill = { 0.62, 0.66, 0.70 }, gymAc = { 0.88, 0.89, 0.91 },
-      outline = { 0.09, 0.09, 0.11 }, chrome = { 0.82, 0.84, 0.88 }, plate = { 0.26, 0.27, 0.31 },
-      plateRed = { 0.80, 0.24, 0.24 }, rackFrame = { 0.38, 0.40, 0.45 }, screen = { 0.35, 0.65, 0.85 },
-      cooler = { 0.70, 0.72, 0.76 }, coolerTop = { 0.82, 0.84, 0.87 }, cap = { 0.20, 0.40, 0.80 },
+      -- gym: warm wood + beige, coloured mats (equipment stays charcoal metal)
+      gymFloor = { 0.80, 0.58, 0.36 }, gymFloorLight = { 0.85, 0.64, 0.42 }, gymFloorLine = { 0.62, 0.42, 0.25 },
       wall = { 0.93, 0.84, 0.68 }, wallStripe = { 0.88, 0.77, 0.60 }, wallTrim = { 0.97, 0.97, 0.95 },
       baseboard = { 0.55, 0.38, 0.24 }, glass = { 0.70, 0.84, 0.96 },
-      gymMat = { 0.36, 0.52, 0.74 }, gymMatEdge = { 0.25, 0.38, 0.58 },
-      rug = { 0.27, 0.29, 0.33 }, rugEdge = { 0.36, 0.38, 0.43 }, rubber = { 0.33, 0.34, 0.39 },
+      gymMat = { 0.30, 0.74, 0.62 }, gymMatEdge = { 0.20, 0.58, 0.48 },
+      rug = { 0.78, 0.22, 0.28 }, rugEdge = { 0.62, 0.14, 0.20 }, rubber = { 0.40, 0.40, 0.46 },
       tileA = { 0.50, 0.50, 0.56 }, tileB = { 0.40, 0.40, 0.46 },
       poster = { 0.35, 0.60, 0.90 }, trophy = { 1.0, 0.80, 0.20 },
       dbRed = { 0.88, 0.25, 0.25 }, dbBlue = { 0.25, 0.50, 0.90 },
