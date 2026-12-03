@@ -11,6 +11,7 @@
 --   "done"   rally finished; read rally.result
 local V = require("src.core.vec")
 local Court = require("src.core.court")
+local Athlete = require("src.core.athlete")
 local Shots = require("src.core.shots")
 local AI = require("src.core.ai")
 local Skid = require("src.core.skid")
@@ -84,7 +85,8 @@ function Rally:_buildOptions(d)
     local ev = Shots.evaluate(ctx, pos, shotId)
     pos = ev.target or pos           -- a smash from far out is aimed deeper
     local o = { id = id, label = label, pos = pos, shotId = shotId, eval = ev, court = court,
-                recoverPause = pause, recoverTime = ev.flight or 0 }
+                recoverPause = pause, recoverTime = ev.flight or 0,
+                follow = shotId == "smash" and Athlete.followFor(d.from, pos) or nil }
     if not ev.available then
       o.disabled = ev.reason
     else
@@ -153,7 +155,7 @@ function Rally:clampRecovery(option, spot)
   local dist = math.sqrt(dx * dx + dy * dy)
   local p = spot
   if dist > 0 then
-    local r = hitter:recoveryRadius(dx, dy, option.recoverTime, option.recoverPause)
+    local r = hitter:recoveryRadius(dx, dy, option.recoverTime, option.recoverPause, option.follow)
     if dist > r then p = { x = c.x + dx / dist * r, y = c.y + dy / dist * r } end
   end
   return Court.clampToHalf(p, hitter.side)
@@ -289,7 +291,13 @@ function Rally:commit(index, spot)
     hitter.habits[hk][o.id] = (hitter.habits[hk][o.id] or 0) + 1
   end
 
-  hitter:moveTo(spot, self:_recoveryPause(hitter, d), nil, true)   -- balanced again after the pause
+  if o.follow then
+    -- smash follow-through: he lands moving along the smash line and recovers from there
+    hitter.momentum = { x = o.follow.x, y = o.follow.y }
+    hitter:moveTo(spot, o.recoverPause)
+  else
+    hitter:moveTo(spot, o.recoverPause, nil, true)   -- balanced again after the pause
+  end
 
   self.flightInfo = info
   self.path = { points = res.path, dt = res.dt, endTime = math.max(0.05, endTime), t = 0, landing = landing }

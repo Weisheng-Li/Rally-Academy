@@ -38,16 +38,14 @@ AI.GRID_X = { -1.4, -1.0, -0.6, -0.3, 0, 0.3, 0.6, 1.0, 1.4 }
 AI.GRID_Y = { -0.8, -0.4, 0, 0.4, 0.8, 1.2, 1.6 }   -- m toward the net (+) or back (-) from base
 
 -- Where `hitter` really is at time tc after its hit, heading for `spot` after `pause` s.
-local function stateAt(hitter, spot, pause, tc)
+-- follow: a smash follow-through (the move starts carrying it, see Athlete:recoveryRadius).
+local function stateAt(hitter, spot, pause, tc, follow)
   local dx, dy = spot.x - hitter.pos.x, spot.y - hitter.pos.y
   local dist = math.sqrt(dx * dx + dy * dy)
-  local moved = math.min(dist, hitter:distanceIn(dx, dy, tc - pause, true))
+  local moved = math.min(dist, hitter:recoveryRadius(dx, dy, tc, pause, follow))
   local pos = dist > 1e-6 and { x = hitter.pos.x + dx / dist * moved, y = hitter.pos.y + dy / dist * moved }
               or { x = hitter.pos.x, y = hitter.pos.y }
-  local m = hitter.momentum
-  local s = math.sqrt(m.x * m.x + m.y * m.y)
-  local k = s > 0 and math.max(0, s - hitter:fadeRate() * tc) / s or 0
-  return pos, math.max(0, pause - tc), { x = m.x * k, y = m.y * k }
+  return pos, math.max(0, pause - tc), hitter:fadedMomentum(follow or hitter.momentum, tc)
 end
 
 -- Our best reply success from a predicted contact (rr from Rally.receive), memoised per
@@ -106,7 +104,7 @@ function AI.readSpot(rally, d, o, brain)
   for _, gx in ipairs(AI.GRID_X) do
     for _, gy in ipairs(AI.GRID_Y) do
       local spot = Court.clampToHalf({ x = base.x + gx, y = base.y - hitter.side * gy }, hitter.side)
-      probe.pos, probe.delay, probe.momentum = stateAt(hitter, spot, pause, r.tc)
+      probe.pos, probe.delay, probe.momentum = stateAt(hitter, spot, pause, r.tc, o.follow)
       local ws, dmg, total, cost = {}, {}, 0, 0
       for i, op in ipairs(opts) do
         -- level 1 knows only the court geometry: every target, equally likely, all good shots

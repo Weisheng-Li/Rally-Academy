@@ -212,8 +212,30 @@ end
 -- How far this athlete can recover in direction (dx, dy) within `time` after the recovery
 -- pause. The pause is where you regain balance after the hit (longer after a deep lunge), so
 -- the move after it is the same in every direction: a circle.
-function Athlete:recoveryRadius(dx, dy, time, pause)
-  return self:distanceIn(dx, dy, time - pause, true)
+-- follow (a smash follow-through, see data/momentum.lua): the move instead starts carrying that
+-- momentum, faded over the pause, so the reach is skewed along the smash line.
+function Athlete:recoveryRadius(dx, dy, time, pause, follow)
+  if not follow then return self:distanceIn(dx, dy, time - pause, true) end
+  local keep = self.momentum
+  self.momentum = self:fadedMomentum(follow, pause)
+  local r = self:distanceIn(dx, dy, time - pause)
+  self.momentum = keep
+  return r
+end
+
+-- Momentum m after fading for t seconds at this athlete's Legs rate.
+function Athlete:fadedMomentum(m, t)
+  local s = math.sqrt(m.x * m.x + m.y * m.y)
+  local k = s > 0 and math.max(0, s - self:fadeRate() * math.max(0, t)) / s or 0
+  return { x = m.x * k, y = m.y * k }
+end
+
+-- Smash follow-through momentum for a smash hit from `from` toward `target`.
+function Athlete.followFor(from, target)
+  local dx, dy = target.x - from.x, target.y - from.y
+  local l = math.sqrt(dx * dx + dy * dy)
+  if l < 1e-6 then return nil end
+  return { x = dx / l * M.smashFollow, y = dy / l * M.smashFollow }
 end
 
 ---------------------------------------------------------------------------- movement

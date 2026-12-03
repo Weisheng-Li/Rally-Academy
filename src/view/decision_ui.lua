@@ -277,7 +277,7 @@ function DecisionUI:_drawRecoveryArea(rally, o, strong)
   for i = 0, 47 do
     local ang = i / 48 * math.pi * 2
     local dx, dy = math.cos(ang), math.sin(ang)
-    local r = math.max(0.05, hitter:recoveryRadius(dx, dy, o.recoverTime, o.recoverPause))
+    local r = math.max(0.05, hitter:recoveryRadius(dx, dy, o.recoverTime, o.recoverPause, o.follow))
     local x, y = cam:project(c.x + dx * r, c.y + dy * r, 0)
     pts[#pts + 1] = x; pts[#pts + 1] = y
   end

@@ -24,5 +24,11 @@ return {
   yellow = 0.6,             -- below: no arrow
   red = 1.2,                -- at or above: red (display only)
 
+  -- smash follow-through: after a smash you land moving along the smash line (straight
+  -- smash: straight forward; cross smash: diagonally across), so the recovery move starts with
+  -- this momentum instead of from balance. A reply along that line is reached sooner, one
+  -- against it later. Fades at the Legs rate like any momentum.
+  smashFollow = 2.5,        -- m/s at contact
+
   -- no shot effects: the run into a shot doesn't make it shakier (being stretched does)
 }

@@ -73,7 +73,7 @@ return {
     local seed = 7
     local function rng() seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 end
     local sum, n = 0, 0
-    for _ = 1, 4 do
+    for _ = 1, 12 do
       local m = Match.new({ near = Athletes.level(6), far = Athletes.level(6), human = {}, rng = rng, server = "near" })
       local guard = 0
       while not m.over and m.score.near + m.score.far < 10 do
@@ -86,7 +86,7 @@ return {
         sum, n = sum + m.rally.players.near.hrStart + m.rally.players.far.hrStart, n + 2
       end
     end
-    t:ok(n > 0, "some matches reached 5-5")
+    t:ok(n > 0, string.format("%d of 12 matches reached 5-5", n / 2))
     local hr = sum / math.max(1, n)
     t:ok(hr >= 0.87 * H.max and hr <= 0.93 * H.max, string.format("start at 5-5: %.0f bpm (%.0f%%)", hr, hr / H.max * 100))
   end,
