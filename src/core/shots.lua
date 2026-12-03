@@ -110,6 +110,11 @@ function Shots.evaluate(ctx, target, shotId)
   if inc ~= 1 then
     factor("Returning a " .. Data.types[ctx.incoming].name:lower(), string.format("wobble x%.2f", inc), "bad")
   end
+  local defence = ctx.incoming == "smash" and ctx.traits and ctx.traits.defence
+  if defence then
+    inc = inc * defence
+    factor("Defence specialist", string.format("wobble x%.2f", defence), "good")
+  end
   -- (the run into the shot doesn't make it shakier: a stable lunge at the end is what counts,
   -- and being stretched is already its own factor)
 

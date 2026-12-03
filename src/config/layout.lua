@@ -40,7 +40,8 @@ return {
   -- Title / level picker: your level on the left, the opponent's on the right, stats between.
   menu = {
     titleY = 14, subtitleY = 50,
-    youX = 16, oppX = 444, listY = 84, rowW = 180, rowH = 32, rowGap = 4,
+    youX = 16, oppX = 444, listY = 76, rowW = 180, rowH = 26, rowGap = 2,
+    rowTitleY = 3, rowTagY = 14,              -- text inside a level row
     statsX = 206, statsY = 84, statsW = 228, statsH = 212,
     hintY = 340,
   },

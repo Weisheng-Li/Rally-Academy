@@ -25,7 +25,7 @@ function MatchScene.new(app, params)
   local human = { near = true }
   if app.dev.autoDecisions then human = {} end   -- AI plays for you until N decisions have passed
   self.match = Match.new({
-    near = params.near or Athletes.level(self.you, "You"), far = params.far or Athletes.level(self.opp),
+    near = params.near or Athletes.entry(self.you, "You"), far = params.far or Athletes.entry(self.opp),
     human = human, rng = function() return rng:random() end, server = app.dev.server,
     pointsToWin = params.points, cap = params.cap,
   })

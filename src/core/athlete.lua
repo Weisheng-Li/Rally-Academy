@@ -23,6 +23,7 @@ function Athlete.new(def, side)
   self.title = def.title
   self.stats = def.stats
   self.brain = def.brain           -- opponent AI only (data/athletes.lua)
+  self.traits = def.traits or {}    -- build traits (data/athletes.lua builds)
   self.level = def.level           -- 1-6 when made from a level preset
   self.side = side                 -- +1 near, -1 far
   self.pos = { x = 0, y = side * 3.6 }
@@ -59,7 +60,7 @@ function Athlete:fatigue()
 end
 function Athlete:legsFatigueMul() return 1 - H.slowAtMax * self:fatigue() end
 function Athlete:hrWobbleMul() return 1 + H.wobbleAtMax * self:fatigue() ^ 1.5 end
-local function staminaCost(self) return Curve.at(H.staminaCost, lv(self, "stamina")) end
+local function staminaCost(self) return Curve.at(H.staminaCost, lv(self, "stamina")) * (self.traits.hrMul or 1) end
 local function staminaRecover(self) return Curve.at(H.staminaRecover, lv(self, "stamina")) end
 
 -- New rally: you never fully recover. Every rally adds to the match build-up (more after a
@@ -231,11 +232,12 @@ function Athlete:fadedMomentum(m, t)
 end
 
 -- Smash follow-through momentum for a smash hit from `from` toward `target`.
-function Athlete.followFor(from, target)
+function Athlete:followFor(from, target)
   local dx, dy = target.x - from.x, target.y - from.y
   local l = math.sqrt(dx * dx + dy * dy)
   if l < 1e-6 then return nil end
-  return { x = dx / l * M.smashFollow, y = dy / l * M.smashFollow }
+  local v = self.traits.follow or M.smashFollow
+  return { x = dx / l * v, y = dy / l * v }
 end
 
 ---------------------------------------------------------------------------- movement

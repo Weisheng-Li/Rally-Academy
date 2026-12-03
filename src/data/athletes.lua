@@ -44,6 +44,30 @@ A.levels = {
     brain = { aimMargin = 0.05, noise = 0.03, riskAversion = 1.1, recovery = "center", anticipation = 3, initiative = 0.6 } },
 }
 
+-- Builds (quick match only, to try out play styles): Elite with one standout trait.
+-- traits (src/core/athlete.lua, shots.lua, rally.lua):
+--   hrMul   heart rate gain, match build-up and lunge cost x this (stamina beyond Lv10)
+--   defence returning a smash: wobble x this (0.4: straight block ~96%, cross block ~70%)
+--   follow  smash follow-through m/s (default data/momentum.lua smashFollow)
+local elite = A.levels[#A.levels]
+A.builds = {
+  { key = "engine", title = "Elite Engine", tag = "Barely gets tired", stats = elite.stats, brain = elite.brain,
+    traits = { hrMul = 0.25 } },
+  { key = "wall", title = "Elite Wall", tag = "Gets every smash back, even cross", stats = elite.stats, brain = elite.brain,
+    traits = { defence = 0.4 } },
+  { key = "attacker", title = "Elite Attacker", tag = "Follows every smash in", stats = elite.stats, brain = elite.brain,
+    traits = { follow = 4.5 } },
+}
+
+-- Quick match list: the levels, then the builds. Match-ready definition for entry i.
+function A.entries() return #A.levels + #A.builds end
+function A.entry(i, name)
+  if i <= #A.levels then return A.level(i, name) end
+  local B = A.builds[i - #A.levels]
+  return { name = name or B.title, title = B.title, tag = B.tag, stats = B.stats, brain = B.brain, traits = B.traits,
+           level = #A.levels }
+end
+
 -- Match-ready athlete definition for level i (1-6). name: shown in the HUD.
 function A.level(i, name)
   local L = A.levels[i]

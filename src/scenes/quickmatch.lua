@@ -1,5 +1,5 @@
 -- Quick match (dev): level picker, pick your level (left) and the opponent's (right), stats compared in
--- the middle. Same 6 levels for both (src/data/athletes.lua).
+-- the middle. Same 6 levels plus the Elite builds for both (src/data/athletes.lua).
 --   mouse: click a level in either column, click Play
 --   keys:  Up/Down your level, W/S the opponent's, 1-6 your level, Enter play, D footwork demo, T training demo
 local Layout = require("src.config.layout")
@@ -12,7 +12,9 @@ Title.__index = Title
 
 local C = Layout.colors
 local M = Layout.menu
-local N = #Athletes.levels
+local N = Athletes.entries()
+-- entry i: a level (1-6) or a build (Elite with one standout trait)
+local function entryOf(i) return Athletes.levels[i] or Athletes.builds[i - #Athletes.levels] end
 local GROUPS = {
   { name = "Technique", stats = { "clear", "lift", "drop", "net", "drive", "smash" } },
   { name = "Physical",  stats = { "power", "speed", "legs", "stamina" } },
@@ -47,19 +49,19 @@ function Title:_start()
 end
 
 function Title:_drawRow(r)
-  local L = Athletes.levels[r.level]
+  local L = entryOf(r.level)
   local picked = (r.side == "you" and self.you or self.opp) == r.level
   Draw.panel(r.x, r.y, r.w, r.h)
   if picked or self.hover == r then
     Draw.color(r.side == "you" and C.near or C.far, picked and 1 or 0.5)
     love.graphics.rectangle("line", r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3)
   end
-  Draw.text(string.format("Lv%d %s", r.level, L.title), r.x + 8, r.y + 5, picked and C.text or C.textDim, Assets.fonts.normal)
-  Draw.text(L.tag, r.x + 8, r.y + 19, C.textDim, Assets.fonts.small)
+  Draw.text(r.level <= #Athletes.levels and string.format("Lv%d %s", r.level, L.title) or L.title, r.x + 8, r.y + M.rowTitleY, picked and C.text or C.textDim, Assets.fonts.normal)
+  Draw.text(L.tag, r.x + 8, r.y + M.rowTagY, C.textDim, Assets.fonts.small)
 end
 
 function Title:_drawStats()
-  local you, opp = Athletes.levels[self.you].stats, Athletes.levels[self.opp].stats
+  local you, opp = entryOf(self.you).stats, entryOf(self.opp).stats
   local x, y, w = M.statsX, M.statsY, M.statsW
   Draw.panel(x, y, w, M.statsH)
   Draw.color(C.near); love.graphics.rectangle("fill", x + 8, y + 9, 6, 6)

@@ -62,7 +62,7 @@ function AI.replyQuality(player, rr, incoming)
   local c = player._replyCache[key]
   if c then return c end
   local ctx = { stats = player.stats, from = { x = pt.x, y = pt.y }, h0 = rr.hh, contact = a, incoming = incoming, prep = rr.prep,
-                momentum = m, maxSpeed = player:maxLaunchSpeed() }
+                momentum = m, maxSpeed = player:maxLaunchSpeed(), traits = player.traits }
   local best = 0
   for _, z in ipairs(Court.ZONES) do
     local ev = Shots.evaluate(ctx, Court.zonePos(z, -player.side), Shots.shotFor(rr.hh, z.depth, player.stats, a, pt))

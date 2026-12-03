@@ -11,7 +11,6 @@
 --   "done"   rally finished; read rally.result
 local V = require("src.core.vec")
 local Court = require("src.core.court")
-local Athlete = require("src.core.athlete")
 local Shots = require("src.core.shots")
 local AI = require("src.core.ai")
 local Skid = require("src.core.skid")
@@ -65,7 +64,7 @@ function Rally:_buildOptions(d)
   local recv = self.players[other(d.hitterKey)]
   local ctx = { stats = hitter.stats, from = d.from, h0 = d.h0, contact = d.contact,
                 incoming = d.incoming, prep = d.prep, momentum = d.momentum or hitter:momentumSize(),
-                maxSpeed = hitter:maxLaunchSpeed(), hr = hitter.hr, hrMul = hitter:hrWobbleMul() }
+                maxSpeed = hitter:maxLaunchSpeed(), hr = hitter.hr, hrMul = hitter:hrWobbleMul(), traits = hitter.traits }
   -- AI opponents aim a little inside the standard targets (brain.aimMargin m toward the middle)
   local margin = (not self.human[d.hitterKey] and hitter.brain and hitter.brain.aimMargin) or 0
   local mid = Court.basePos(recv.side)
@@ -86,7 +85,7 @@ function Rally:_buildOptions(d)
     pos = ev.target or pos           -- a smash from far out is aimed deeper
     local o = { id = id, label = label, pos = pos, shotId = shotId, eval = ev, court = court,
                 recoverPause = pause, recoverTime = ev.flight or 0,
-                follow = shotId == "smash" and Athlete.followFor(d.from, pos) or nil }
+                follow = shotId == "smash" and hitter:followFor(d.from, pos) or nil }
     if not ev.available then
       o.disabled = ev.reason
     else
